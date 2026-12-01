@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using BeatInsight.Mod;
+using HMUI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,7 +13,7 @@ internal sealed class OrbitDial : Graphic
 {
     private static readonly Color32 RingPassed = new(85, 218, 255, 255);
     private static readonly Color32 RingFuture = new(51, 59, 75, 255);
-    private static readonly Color32 BarPassed = new(45, 45, 45, 255);
+    private static readonly Color32 GraphPassed = new(45, 45, 45, 255);
     // BeatInsight's density palette uses absolute values at 2.5 objects/s intervals.
     private static readonly Color32[] DensityColors =
     {
@@ -25,20 +27,42 @@ internal sealed class OrbitDial : Graphic
     };
     private AudioTimeSyncController _clock = null!;
     private TMP_Text _label = null!;
-    private DensityTimeline? _timeline;
+    private IReadOnlyList<float>? _density;
+    private float? _densityDuration;
     private float _maximum;
     private float _progress = -1;
     private int _second = -1;
     private int _duration = -1;
     private int _percent = -1;
     private bool _densityAligned;
+    private string? _timerMode;
+    private CurvedCanvasSettingsHelper? _previewCurvature;
+    private float _previewRadius;
     internal Task<DensityTimeline?>? Analysis { get; set; }
 
     internal void Initialize(AudioTimeSyncController clock, TMP_Text label)
     {
         _clock = clock;
-        _label = label;
+        SetLabel(label);
         Update();
+    }
+
+    internal void SetLabel(TMP_Text label) => _label = label;
+
+    internal void UseCurvedPreview()
+    {
+        _previewCurvature = new CurvedCanvasSettingsHelper();
+        material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
+    }
+
+    internal void SetDensity(IReadOnlyList<float> density, float duration)
+    {
+        _density = density;
+        _densityDuration = duration;
+        _maximum = 0;
+        foreach (var value in density)
+            _maximum = Mathf.Max(_maximum, value);
+        SetVerticesDirty();
     }
 
     private void Update()
@@ -47,37 +71,42 @@ internal sealed class OrbitDial : Graphic
         if (Analysis is { IsCompleted: true } analysis)
         {
             Analysis = null;
-            _timeline = analysis.Result;
-            if (_timeline?.Status == DensityStatus.Available)
+            var timeline = analysis.Result;
+            if (timeline?.Status == DensityStatus.Available && timeline.DurationSeconds is float duration)
             {
-                foreach (var density in _timeline.Segments)
-                    _maximum = Mathf.Max(_maximum, density);
+                SetDensity(timeline.Segments, duration);
             }
-            else if (_timeline?.Reason is string reason)
+            else if (timeline?.Reason is string reason)
             {
                 Plugin.Log.Warn($"BeatOrbit density unavailable: {reason}");
             }
-            SetVerticesDirty();
         }
 
-        var length = _clock.songLength;
-        var time = _clock.songTime;
+        SetTime(_clock.songTime, _clock.songLength);
+    }
+
+    internal void SetTime(float time, float length)
+    {
         var validClock = length > 0 && !float.IsInfinity(length) &&
                          !float.IsNaN(time) && !float.IsInfinity(time);
         time = validClock ? Mathf.Clamp(time, 0, length) : 0;
         var progress = validClock ? time / length : 0;
-        var aligned = validClock && _timeline?.DurationSeconds is float duration &&
+        var aligned = validClock && _densityDuration is float duration &&
                       Mathf.Abs(duration - length) <= 0.25f;
 
-        var second = Mathf.FloorToInt(time);
+        var mode = Plugin.Settings.TimerMode;
+        var second = Mathf.FloorToInt(mode == "Remaining" && validClock ? length - time : time);
         var total = validClock ? Mathf.FloorToInt(length) : 0;
         var percent = Mathf.FloorToInt(progress * 100);
-        if (second != _second || total != _duration || percent != _percent)
+        if (second != _second || total != _duration || percent != _percent || mode != _timerMode)
         {
             _second = second;
             _duration = total;
             _percent = percent;
-            _label.text = $"{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
+            _timerMode = mode;
+            _label.text = mode == "Percent"
+                ? $"<color=#55DAFF>{percent}%</color>"
+                : $"{(mode == "Remaining" ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
         }
 
         if (progress == _progress && aligned == _densityAligned) return;
@@ -89,6 +118,9 @@ internal sealed class OrbitDial : Graphic
     protected override void OnPopulateMesh(VertexHelper mesh)
     {
         mesh.Clear();
+        _previewRadius = _previewCurvature?.GetCurvedCanvasSettings(canvas)?.radius ?? 0;
+        var settings = Plugin.Settings;
+        var radius = Mathf.Clamp(settings.Radius, 6f, 9.5f);
         var progress = Mathf.Clamp01(_progress);
         const int steps = 90;
         for (var i = 0; i < steps; i++)
@@ -96,67 +128,149 @@ internal sealed class OrbitDial : Graphic
             var start = (float)i / steps;
             var end = (float)(i + 1) / steps;
             var split = Mathf.Clamp(progress, start, end);
-            Arc(mesh, start, split, 7.35f, 7.9f, RingPassed);
-            Arc(mesh, split, end, 7.35f, 7.9f, RingFuture);
+            Arc(mesh, start, split, radius - 0.55f, radius, RingPassed);
+            Arc(mesh, split, end, radius - 0.55f, radius, RingFuture);
         }
 
         if (progress > 0 && progress < 1)
         {
-            Dot(mesh, Point(0, 7.625f), 0.275f, RingPassed);
-            Dot(mesh, Point(progress, 7.625f), 0.275f, RingPassed);
+            Dot(mesh, Point(0, radius - 0.275f), 0.275f, RingPassed);
+            Dot(mesh, Point(progress, radius - 0.275f), 0.275f, RingPassed);
         }
 
-        if (_densityAligned && _timeline?.Status == DensityStatus.Available && _maximum > 0)
+        if (_densityAligned && _density is { } values && _maximum > 0)
         {
-            var values = _timeline.Segments;
-            for (var i = 0; i < values.Count; i++)
+            var area = string.Equals(settings.GraphStyle, "Area", StringComparison.OrdinalIgnoreCase);
+            if (area || string.Equals(settings.GraphStyle, "Line", StringComparison.OrdinalIgnoreCase))
             {
-                var height = 2.9f * Mathf.Clamp01(values[i] / _maximum);
-                if (height <= 0) continue;
-                var start = (i + 0.29f) / values.Count;
-                var end = (i + 0.71f) / values.Count;
-                var split = Mathf.Clamp(progress, start, end);
-                Arc(mesh, start, split, 8.5f, 8.5f + height, BarPassed);
-                Arc(mesh, split, end, 8.5f, 8.5f + height, DensityColor(values[i]));
+                for (var i = 1; i < values.Count; i++)
+                {
+                    var start = (i - 0.5f) / values.Count;
+                    var end = (i + 0.5f) / values.Count;
+                    if (area)
+                        DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: false, opacity: 0.28f);
+                    DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: true);
+                }
+            }
+            else
+            {
+                var filled = string.Equals(settings.GraphStyle, "Filled", StringComparison.OrdinalIgnoreCase);
+                var gap = filled ? 0f : 0.29f;
+                for (var i = 0; i < values.Count; i++)
+                {
+                    if (values[i] <= 0) continue;
+                    var start = (i + gap) / values.Count;
+                    var end = (i + 1 - gap) / values.Count;
+                    DrawDensity(mesh, progress, start, end, values[i], values[i], line: false);
+                }
             }
         }
 
+        if (!settings.ShowPointer) return;
         for (var dash = 0; dash < 7; dash++)
         {
-            var radius = 8.1f + dash * 0.55f;
-            Arc(mesh, progress - 0.0013f, progress + 0.0013f, radius, radius + 0.27f, Color.white);
+            var dashRadius = radius + 0.2f + dash * 0.55f;
+            Arc(mesh, progress - 0.0013f, progress + 0.0013f, dashRadius, dashRadius + 0.27f, Color.white);
         }
-        Dot(mesh, Point(progress, 9.35f), 0.23f, Color.white);
+        Dot(mesh, Point(progress, radius + 1.45f), 0.23f, Color.white);
     }
 
-    private static Color32 DensityColor(float density)
+    private void DrawDensity(VertexHelper mesh, float progress, float start, float end,
+        float startDensity, float endDensity, bool line, float opacity = 1f)
     {
-        var position = Mathf.Clamp(density / 2.5f, 0, DensityColors.Length - 1);
-        var lower = Mathf.Min(Mathf.FloorToInt(position), DensityColors.Length - 2);
-        return Color32.Lerp(DensityColors[lower], DensityColors[lower + 1], position - lower);
+        var split = Mathf.Clamp(progress, start, end);
+        var middle = Mathf.Lerp(startDensity, endDensity, (split - start) / (end - start));
+        var shade = Plugin.Settings.ShadePassed;
+        DrawDensityBand(mesh, start, split, startDensity, middle, line,
+            shade ? WithOpacity(GraphPassed, opacity) : DensityColor(startDensity, opacity),
+            shade ? WithOpacity(GraphPassed, opacity) : DensityColor(middle, opacity));
+        DrawDensityBand(mesh, split, end, middle, endDensity, line,
+            DensityColor(middle, opacity), DensityColor(endDensity, opacity));
     }
 
-    private static void Dot(VertexHelper mesh, Vector2 center, float radius, Color32 tint)
+    private void DrawDensityBand(VertexHelper mesh, float start, float end,
+        float startDensity, float endDensity, bool line, Color32 startColor, Color32 endColor)
+    {
+        if (end <= start) return;
+        var settings = Plugin.Settings;
+        var radius = Mathf.Clamp(settings.Radius, 6f, 9.5f);
+        var baseline = radius + (settings.Inward ? -1.05f : 0.6f);
+        var height = Mathf.Clamp(settings.GraphHeight, 0.5f, 4f);
+        var amplitude = settings.Inward ? -Mathf.Min(height, baseline - 3.5f) : height;
+        var from = baseline + amplitude * Mathf.Clamp01(startDensity / _maximum);
+        var to = baseline + amplitude * Mathf.Clamp01(endDensity / _maximum);
+        var fromOther = line ? from - Mathf.Sign(amplitude) * 0.16f : baseline;
+        var toOther = line ? to - Mathf.Sign(amplitude) * 0.16f : baseline;
+
+        var resolution = Mathf.Clamp(settings.Resolution, 1, 4);
+        var index = mesh.currentVertCount;
+        for (var step = 0; step <= resolution; step++)
+        {
+            var fraction = (float)step / resolution;
+            var angle = Mathf.Lerp(start, end, fraction);
+            var edge = Mathf.Lerp(from, to, fraction);
+            var other = Mathf.Lerp(fromOther, toOther, fraction);
+            var color = Color32.Lerp(startColor, endColor, fraction);
+            AddVertex(mesh, Point(angle, Mathf.Min(edge, other)), color);
+            AddVertex(mesh, Point(angle, Mathf.Max(edge, other)), color);
+            if (step == 0) continue;
+            var previous = index + (step - 1) * 2;
+            mesh.AddTriangle(previous, previous + 1, previous + 3);
+            mesh.AddTriangle(previous + 3, previous + 2, previous);
+        }
+    }
+
+    private static Color32 DensityColor(float density, float opacity)
+    {
+        var limit = Plugin.Settings.HighlightPeaks ? DensityColors.Length - 1 : 3;
+        var position = Mathf.Clamp(density / 2.5f, 0, limit);
+        var lower = Mathf.Min(Mathf.FloorToInt(position), DensityColors.Length - 2);
+        return WithOpacity(Color32.Lerp(DensityColors[lower], DensityColors[lower + 1], position - lower), opacity);
+    }
+
+    private static Color32 WithOpacity(Color32 color, float opacity)
+    {
+        color.a = (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(Plugin.Settings.GraphOpacity) * opacity);
+        return color;
+    }
+
+    private void AddVertex(VertexHelper mesh, Vector2 point, Color32 tint)
+    {
+        if (_previewCurvature == null)
+        {
+            mesh.AddVert(point, tint, Vector2.zero);
+            return;
+        }
+
+        var vertex = UIVertex.simpleVert;
+        vertex.position = point;
+        vertex.color = tint;
+        vertex.uv0 = new Vector2(0.5f, 0.5f);
+        vertex.uv2 = new Vector2(_previewRadius, 0);
+        mesh.AddVert(vertex);
+    }
+
+    private void Dot(VertexHelper mesh, Vector2 center, float radius, Color32 tint)
     {
         const int sides = 12;
         var index = mesh.currentVertCount;
-        mesh.AddVert(center, tint, Vector2.zero);
+        AddVertex(mesh, center, tint);
         for (var side = 0; side < sides; side++)
         {
-            mesh.AddVert(center + Point((float)side / sides, radius), tint, Vector2.zero);
+            AddVertex(mesh, center + Point((float)side / sides, radius), tint);
             mesh.AddTriangle(index, index + 1 + side, index + 1 + (side + 1) % sides);
         }
     }
 
-    private static void Arc(VertexHelper mesh, float start, float end,
+    private void Arc(VertexHelper mesh, float start, float end,
         float inner, float outer, Color32 tint)
     {
         if (end <= start) return;
         var index = mesh.currentVertCount;
-        mesh.AddVert(Point(start, inner), tint, Vector2.zero);
-        mesh.AddVert(Point(start, outer), tint, Vector2.zero);
-        mesh.AddVert(Point(end, outer), tint, Vector2.zero);
-        mesh.AddVert(Point(end, inner), tint, Vector2.zero);
+        AddVertex(mesh, Point(start, inner), tint);
+        AddVertex(mesh, Point(start, outer), tint);
+        AddVertex(mesh, Point(end, outer), tint);
+        AddVertex(mesh, Point(end, inner), tint);
         mesh.AddTriangle(index, index + 1, index + 2);
         mesh.AddTriangle(index + 2, index + 3, index);
     }

@@ -31,7 +31,7 @@ public sealed class OrbitCounter : BasicCustomCounter
         var dialObject = new GameObject("BeatOrbit dial", typeof(RectTransform));
         dialObject.transform.SetParent(text.transform, false);
         var dial = dialObject.AddComponent<OrbitDial>();
-        dial.rectTransform.sizeDelta = new Vector2(25, 25);
+        dial.rectTransform.sizeDelta = new Vector2(29, 29);
         dial.raycastTarget = false;
         dial.Initialize(_clock, text);
 

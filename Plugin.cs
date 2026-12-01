@@ -1,4 +1,8 @@
+using System;
 using IPA;
+using IPA.Config;
+using IPA.Config.Stores;
+using BeatSaberMarkupLanguage.MenuButtons;
 using SiraUtil.Zenject;
 using Zenject;
 using Logger = IPA.Logging.Logger;
@@ -9,14 +13,50 @@ namespace BeatOrbit;
 public sealed class Plugin
 {
     internal static Logger Log { get; private set; } = null!;
+    internal static OrbitConfig Settings { get; private set; } = new();
 
     [Init]
-    public Plugin(Logger log, Zenjector zenjector)
+    public Plugin(Logger log, Zenjector zenjector, Config config)
     {
         Log = log;
+        Settings = config.Generated<OrbitConfig>();
         zenjector.Install(Location.Menu, container =>
-            container.Bind<MenuModelCapture>().AsSingle().NonLazy());
+        {
+            container.Bind<MenuModelCapture>().AsSingle().NonLazy();
+            container.BindInterfacesTo<OrbitMenuButton>().AsSingle();
+        });
     }
+}
+
+internal sealed class OrbitMenuButton : IInitializable, IDisposable
+{
+    private readonly MenuButtons _buttons;
+    private readonly MenuButton _button = new("BeatOrbit", OrbitSettingsFlow.Open);
+
+    [Inject]
+    public OrbitMenuButton(MenuButtons buttons) => _buttons = buttons;
+
+    public void Initialize()
+    {
+        _buttons.RegisterButton(_button);
+        Plugin.Log.Info("Registered BeatOrbit in the MODS menu.");
+    }
+
+    public void Dispose() => _buttons.UnregisterButton(_button);
+}
+
+public class OrbitConfig
+{
+    public virtual string GraphStyle { get; set; } = "Bars";
+    public virtual bool Inward { get; set; }
+    public virtual string TimerMode { get; set; } = "Elapsed";
+    public virtual float Radius { get; set; } = 7.9f;
+    public virtual float GraphHeight { get; set; } = 2.9f;
+    public virtual float GraphOpacity { get; set; } = 1f;
+    public virtual int Resolution { get; set; } = 1;
+    public virtual bool ShadePassed { get; set; } = true;
+    public virtual bool HighlightPeaks { get; set; } = true;
+    public virtual bool ShowPointer { get; set; } = true;
 }
 
 internal sealed class MenuModelCapture
