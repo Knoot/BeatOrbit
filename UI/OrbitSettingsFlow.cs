@@ -247,8 +247,12 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
         _dial.raycastTarget = false;
         _dial.UseCurvedPreview();
 
+#if BEATORBIT_GAME_1_40_8
+        var label = BeatSaberUI.CreateText(root, "", Vector2.zero, new Vector2(24, 15));
+#else
         var center = Vector2.one * 0.5f;
         var label = BeatSaberUI.CreateCurvedUIText(root, "", center, center, Vector2.zero, new Vector2(24, 15));
+#endif
         label.fontSize = 3;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;

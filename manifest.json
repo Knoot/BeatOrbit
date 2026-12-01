@@ -2,14 +2,14 @@
   "id": "BeatOrbit",
   "name": "BeatOrbit",
   "author": "BeatOrbit contributors",
-  "version": "0.8.2",
-  "gameVersion": "1.44.1",
+  "version": "@VERSION@",
+  "gameVersion": "@GAME_VERSION@",
   "description": "Radial song progress and map density for Counters+.",
   "dependsOn": {
     "BSIPA": "^4.3.5",
-    "Counters+": "^2.3.12",
-    "BeatSaberMarkupLanguage": "^1.14.1",
-    "SiraUtil": "^3.3.1"
+    "Counters+": "@COUNTERS_RANGE@",
+    "BeatSaberMarkupLanguage": "@BSML_RANGE@",
+    "SiraUtil": "@SIRA_RANGE@"
   },
   "features": {
     "CountersPlus.CustomCounter": {

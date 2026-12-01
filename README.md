@@ -1,14 +1,16 @@
 # BeatOrbit MVP
 
-Счётчик для Counters+ на Beat Saber 1.44.1. Показывает прошедшее время, процент, кольцо прогресса и радиальные столбики плотности BeatInsight. Пока анализ идёт или плотность недоступна, виден таймер с кольцом.
+Счётчик для Counters+ на Beat Saber 1.40.8 и 1.44.1. Показывает прошедшее время, процент, кольцо прогресса и радиальный график BeatInsight. Пока анализ идёт или плотность недоступна, виден таймер с кольцом.
 
-Для сборки нужны .NET SDK и установка игры с BSIPA, Counters+, SiraUtil и BeatSaberMarkupLanguage.
+Для сборки нужны .NET SDK и установка выбранной версии игры с BSIPA, Counters+, SiraUtil и BeatSaberMarkupLanguage. Установите `BEATORBIT_GAME_ROOT` на папку этой версии и выполните:
 
 ```powershell
-dotnet build -c Release "-p:GameRoot=$env:BEATORBIT_GAME_ROOT"
+dotnet build -c Release -p:GameVersion=1.40.8
 ```
 
-Установите BeatOrbit в `Plugins` и включите его в Counters+. [BeatInsight](https://github.com/Knoot/BeatInsight/blob/main/docs/density-api.md) устанавливается отдельно. Без API работает таймер, с Density API v1 доступен график плотности, а с Map Analysis API v1 (BeatInsight 0.4.0) доступны также SPS и отметки смертей.
+Для второй версии укажите `-p:GameVersion=1.44.1` и соответствующую папку игры. DLL появится в `bin/Release/<версия игры>/netstandard2.1/`. Используйте сборку для своей версии игры.
+
+Установите BeatOrbit в `Plugins` и включите его в Counters+. [BeatInsight](https://github.com/Knoot/BeatInsight/blob/main/docs/density-api.md) устанавливается отдельно для той же версии игры. Без API работает таймер, с Density API v1 доступен график плотности, а с Map Analysis API v1 (BeatInsight 0.4.0) доступны также SPS и отметки смертей.
 
 Откройте **MODS → BeatOrbit** в главном меню. Настройки сразу меняют превью справа и сохраняются в `UserData/BeatOrbit.json`. Ползунок и три пресета под превью меняют только демонстрационную карту длительностью 4:00.
 
