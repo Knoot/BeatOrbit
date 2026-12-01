@@ -1,0 +1,21 @@
+{
+  "id": "BeatOrbit",
+  "name": "BeatOrbit",
+  "author": "BeatOrbit contributors",
+  "version": "0.1.0",
+  "gameVersion": "1.44.1",
+  "description": "Radial song progress and map density for Counters+.",
+  "dependsOn": {
+    "BSIPA": "^4.3.5",
+    "Counters+": "^2.3.12",
+    "SiraUtil": "^3.3.1",
+    "BeatInsight": "^0.3.1"
+  },
+  "features": {
+    "CountersPlus.CustomCounter": {
+      "Name": "BeatOrbit",
+      "Description": "Song progress and BeatInsight density.",
+      "CounterLocation": "BeatOrbit.OrbitCounter"
+    }
+  }
+}
