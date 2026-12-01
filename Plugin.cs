@@ -53,7 +53,7 @@ public class OrbitConfig
     public virtual float Radius { get; set; } = 7.9f;
     public virtual float GraphHeight { get; set; } = 2.9f;
     public virtual float GraphOpacity { get; set; } = 1f;
-    public virtual int Resolution { get; set; } = 1;
+    public virtual int GraphSegments { get; set; } = 90;
     public virtual bool ShadePassed { get; set; } = true;
     public virtual bool HighlightPeaks { get; set; } = true;
     public virtual bool ShowPointer { get; set; } = true;

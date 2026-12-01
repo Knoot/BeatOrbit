@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using System.Reflection;
+using System.Xml.Linq;
 using BeatSaberMarkupLanguage;
 using BeatSaberMarkupLanguage.Attributes;
 using BeatSaberMarkupLanguage.Components.Settings;
@@ -48,23 +50,35 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         typeof(TextSlider).GetField("_handleGraphic", BindingFlags.Instance | BindingFlags.NonPublic);
 
     public override string ResourceName => "BeatOrbit.UI.OrbitSettings.bsml";
+    public override string Content
+    {
+        get
+        {
+            var source = new BeatInsightSource();
+            var layout = XDocument.Parse(base.Content);
+            layout.Descendants().Where(element => (string?)element.Attribute("id") switch
+            {
+                "graph-tab" or "graph-appearance" => !source.SupportsDensity,
+                "graph-metric" or "death-markers" => !source.SupportsMapAnalysis,
+                "graph-segments" => !source.SupportsSegmentCount,
+                _ => false
+            }).Remove();
+            return layout.ToString(SaveOptions.DisableFormatting);
+        }
+    }
     internal OrbitPreviewView Preview { get; set; } = null!;
 
     [UIValue("Styles")] private readonly object[] Styles = { "Bars", "Line", "Area", "Filled" };
     [UIValue("Timers")] private readonly object[] Timers = { "Elapsed", "Remaining", "Percent" };
     [UIValue("Metrics")] private readonly object[] Metrics = { "Density", "Average SPS" };
     [UIValue("MarkerShapes")] private readonly object[] MarkerShapes = { "Dots", "Crosses" };
-    [UIComponent("graph-metric")] private RectTransform _graphMetric = null!;
-    [UIComponent("death-markers")] private RectTransform _deathMarkers = null!;
 
     [UIAction("#post-parse")]
-    private void ConfigureSettingsLayout()
-    {
-        var available = new BeatInsightSource().SupportsMapAnalysis;
-        _graphMetric.gameObject.SetActive(available);
-        _deathMarkers.gameObject.SetActive(available);
+    private void ConfigureSettingsLayout() => CompactSliderHandles(this);
 
-        foreach (var setting in GetComponentsInChildren<SliderSetting>(true))
+    internal static void CompactSliderHandles(Component view)
+    {
+        foreach (var setting in view.GetComponentsInChildren<SliderSetting>(true))
         {
             if (SliderHandleGraphic?.GetValue(setting.Slider) is not Graphic handle) continue;
             var scale = handle.rectTransform.localScale;
@@ -146,11 +160,11 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         set { Plugin.Settings.GraphOpacity = value; Preview.Refresh(); }
     }
 
-    [UIValue("Resolution")]
-    public int Resolution
+    [UIValue("GraphSegments")]
+    public int GraphSegments
     {
-        get => Plugin.Settings.Resolution;
-        set { Plugin.Settings.Resolution = value; Preview.Refresh(); }
+        get => Mathf.Clamp(Plugin.Settings.GraphSegments, 30, 360);
+        set { Plugin.Settings.GraphSegments = value; Preview.Refresh(); }
     }
 
     [UIValue("ShadePassed")]
@@ -185,9 +199,11 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
 public sealed class OrbitPreviewView : BSMLResourceViewController
 {
     private const int Duration = 240;
-    private const int SegmentCount = 90;
+    private const int PresetScale = 90;
     private OrbitDial? _dial;
-    private float[]? _preset;
+    private Func<float, float>? _preset;
+    private BeatInsightSource? _source;
+    private int _previewSegments;
     private bool _supportsMapAnalysis;
     private bool? _previewSps;
     private static readonly OrbitDeathMarker[] PreviewDeaths =
@@ -199,6 +215,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     public override string ResourceName => "BeatOrbit.UI.OrbitPreview.bsml";
 
     [UIComponent("dial-host")] private RectTransform _host = null!;
+    [UIComponent("density-presets")] private RectTransform _densityPresets = null!;
 
     [UIValue("preview-time")]
     public int PreviewTime
@@ -213,6 +230,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     [UIAction("#post-parse")]
     private void CreatePreview()
     {
+        OrbitSettingsView.CompactSliderHandles(this);
         var rootObject = new GameObject("Preview overlay", typeof(RectTransform), typeof(LayoutElement));
         rootObject.layer = _host.gameObject.layer;
         rootObject.GetComponent<LayoutElement>().ignoreLayout = true;
@@ -235,19 +253,31 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         _dial.SetLabel(label);
-        _supportsMapAnalysis = new BeatInsightSource().SupportsMapAnalysis;
-        Steady();
+        _source = new BeatInsightSource();
+        _supportsMapAnalysis = _source.SupportsMapAnalysis;
+        _densityPresets.gameObject.SetActive(_source.SupportsDensity);
+        if (_source.SupportsDensity)
+            Steady();
+        else
+            Refresh();
     }
 
     internal void Refresh()
     {
         if (_dial == null) return;
         var sps = _supportsMapAnalysis && Plugin.Settings.GraphMetric == "Average SPS";
-        if (_preset != null && sps != _previewSps)
+        var segments = _source?.SegmentCount ?? PresetScale;
+        if (_preset != null && (sps != _previewSps || segments != _previewSegments))
         {
-            var values = sps ? Array.ConvertAll(_preset, value => value * 0.65f) : _preset;
+            var values = new float[segments];
+            for (var i = 0; i < values.Length; i++)
+            {
+                var coordinate = (i + 0.5f) * PresetScale / segments - 0.5f;
+                values[i] = _preset(coordinate) * (sps ? 0.65f : 1f);
+            }
             _dial.SetDensity(values, Duration, _supportsMapAnalysis ? PreviewDeaths : null);
             _previewSps = sps;
+            _previewSegments = segments;
         }
         _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120);
         _dial.SetVerticesDirty();
@@ -262,15 +292,12 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
 
     [UIAction("build-up")]
     private void BuildUp() => SetPreset(i =>
-        1.2f + 13f * i / (SegmentCount - 1) + 0.8f * Mathf.Sin(i * 0.9f));
+        1.2f + 13f * i / (PresetScale - 1) + 0.8f * Mathf.Sin(i * 0.9f));
 
-    private void SetPreset(Func<int, float> sample)
+    private void SetPreset(Func<float, float> sample)
     {
         if (_dial == null) return;
-        var values = new float[SegmentCount];
-        for (var i = 0; i < values.Length; i++)
-            values[i] = sample(i);
-        _preset = values;
+        _preset = sample;
         _previewSps = null;
         Refresh();
     }

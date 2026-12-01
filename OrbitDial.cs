@@ -234,7 +234,7 @@ internal sealed class OrbitDial : Graphic
         var fromOther = line ? from - Mathf.Sign(amplitude) * 0.16f : baseline;
         var toOther = line ? to - Mathf.Sign(amplitude) * 0.16f : baseline;
 
-        var resolution = Mathf.Clamp(settings.Resolution, 1, 4);
+        var resolution = Mathf.Max(1, Mathf.CeilToInt((end - start) * 90));
         var index = mesh.currentVertCount;
         for (var step = 0; step <= resolution; step++)
         {

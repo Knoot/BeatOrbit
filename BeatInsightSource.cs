@@ -12,10 +12,13 @@ internal sealed class BeatInsightSource
 {
     private readonly MethodInfo? _mapAnalysis;
     private readonly MethodInfo? _density;
+    private readonly MethodInfo? _segmentedDensity;
     private readonly Type? _metrics;
 
     internal bool SupportsMapAnalysis => _mapAnalysis != null;
-    internal bool SupportsDensity => SupportsMapAnalysis || _density != null;
+    internal bool SupportsSegmentCount => SupportsMapAnalysis || _segmentedDensity != null;
+    internal bool SupportsDensity => SupportsSegmentCount || _density != null;
+    internal int SegmentCount => SupportsSegmentCount ? Math.Max(30, Math.Min(360, Plugin.Settings.GraphSegments)) : 90;
 
     internal BeatInsightSource()
     {
@@ -32,22 +35,29 @@ internal sealed class BeatInsightSource
 
         var density = assembly.GetType("BeatInsight.Mod.DensityApi");
         if (VersionOne(density))
+        {
             _density = density!.GetMethod("AnalyzeAsync", new[]
             {
                 typeof(BeatmapLevelsModel), typeof(BeatmapKey), typeof(CancellationToken)
             });
+            _segmentedDensity = density.GetMethod("AnalyzeAsync", new[]
+            {
+                typeof(BeatmapLevelsModel), typeof(BeatmapKey), typeof(int), typeof(CancellationToken)
+            });
+        }
     }
 
     internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel model, BeatmapKey key, CancellationToken token)
     {
         try
         {
+            var segmentCount = SegmentCount;
             if (_mapAnalysis != null)
             {
                 var swings = Plugin.Settings.GraphMetric == "Average SPS";
                 var deaths = Plugin.Settings.ShowDeaths;
                 var names = "Timeline" + (swings ? ", Average" : "") + (deaths ? ", OwnDeaths, ImportedDeaths" : "");
-                var result = await Invoke(_mapAnalysis, new object[] { model, key, Enum.Parse(_metrics!, names), 90, token });
+                var result = await Invoke(_mapAnalysis, new object[] { model, key, Enum.Parse(_metrics!, names), segmentCount, token });
                 token.ThrowIfCancellationRequested();
                 var timeline = Read(result, "Timeline");
                 var density = ReadDensity(timeline);
@@ -59,7 +69,7 @@ internal sealed class BeatInsightSource
                     foreach (var average in averages)
                         if (Read(average, "Left") is double left && Read(average, "Right") is double right)
                             values.Add((float)(left + right));
-                    if (values.Count == 90) density = values;
+                    if (values.Count == segmentCount) density = values;
                 }
 
                 var markers = new List<OrbitDeathMarker>();
@@ -79,9 +89,11 @@ internal sealed class BeatInsightSource
                 return new OrbitAnalysis(Read(result, "DurationSeconds") as float?, density, markers);
             }
 
-            if (_density != null)
+            if (_segmentedDensity != null || _density != null)
             {
-                var result = await Invoke(_density, new object[] { model, key, token });
+                var result = _segmentedDensity != null
+                    ? await Invoke(_segmentedDensity, new object[] { model, key, segmentCount, token })
+                    : await Invoke(_density!, new object[] { model, key, token });
                 token.ThrowIfCancellationRequested();
                 return new OrbitAnalysis(Read(result, "DurationSeconds") as float?, ReadDensity(result),
                     Array.Empty<OrbitDeathMarker>());

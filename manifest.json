@@ -2,7 +2,7 @@
   "id": "BeatOrbit",
   "name": "BeatOrbit",
   "author": "BeatOrbit contributors",
-  "version": "0.7.2",
+  "version": "0.8.2",
   "gameVersion": "1.44.1",
   "description": "Radial song progress and map density for Counters+.",
   "dependsOn": {
