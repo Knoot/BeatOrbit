@@ -48,19 +48,21 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
 {
     private static readonly FieldInfo? SliderHandleGraphic =
         typeof(TextSlider).GetField("_handleGraphic", BindingFlags.Instance | BindingFlags.NonPublic);
+    private GraphSources? _sources;
+    private GraphSources Sources => _sources ??= new GraphSources();
 
     public override string ResourceName => "BeatOrbit.UI.OrbitSettings.bsml";
     public override string Content
     {
         get
         {
-            var source = new BeatInsightSource();
+            var source = Sources;
             var layout = XDocument.Parse(base.Content);
             layout.Descendants().Where(element => (string?)element.Attribute("id") switch
             {
-                "graph-tab" or "graph-appearance" => !source.SupportsDensity,
-                "graph-metric" or "death-markers" => !source.SupportsMapAnalysis,
-                "graph-segments" => !source.SupportsSegmentCount,
+                "graph-tab" or "graph-appearance" => !source.HasGraph,
+                "death-markers" => !source.Insight.SupportsMapAnalysis,
+                "graph-segments" => !source.HasSegmentCount,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);
@@ -70,7 +72,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
 
     [UIValue("Styles")] private readonly object[] Styles = { "Bars", "Line", "Area", "Filled" };
     [UIValue("Timers")] private readonly object[] Timers = { "Elapsed", "Remaining", "Percent" };
-    [UIValue("Metrics")] private readonly object[] Metrics = { "Density", "Average SPS" };
+    [UIValue("Metrics")] private object[] Metrics => Sources.Options;
     [UIValue("MarkerShapes")] private readonly object[] MarkerShapes = { "Dots", "Crosses" };
 
     [UIAction("#post-parse")]
@@ -90,7 +92,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     [UIValue("GraphMetric")]
     public string GraphMetric
     {
-        get => Plugin.Settings.GraphMetric == "Average SPS" ? "Average SPS" : "Density";
+        get => Sources.Selected;
         set { Plugin.Settings.GraphMetric = value; Preview.Refresh(); }
     }
 
@@ -202,10 +204,9 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     private const int PresetScale = 90;
     private OrbitDial? _dial;
     private Func<float, float>? _preset;
-    private BeatInsightSource? _source;
+    private GraphSources? _source;
     private int _previewSegments;
-    private bool _supportsMapAnalysis;
-    private bool? _previewSps;
+    private string? _previewMetric;
     private static readonly OrbitDeathMarker[] PreviewDeaths =
     {
         new(0.35f, false), new(0.68f, true), new(0.79f, false)
@@ -257,30 +258,33 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         _dial.SetLabel(label);
-        _source = new BeatInsightSource();
-        _supportsMapAnalysis = _source.SupportsMapAnalysis;
-        _densityPresets.gameObject.SetActive(_source.SupportsDensity);
-        if (_source.SupportsDensity)
-            Steady();
-        else
-            Refresh();
+        _source = new GraphSources();
+        Steady();
     }
 
     internal void Refresh()
     {
-        if (_dial == null) return;
-        var sps = _supportsMapAnalysis && Plugin.Settings.GraphMetric == "Average SPS";
-        var segments = _source?.SegmentCount ?? PresetScale;
-        if (_preset != null && (sps != _previewSps || segments != _previewSegments))
+        if (_dial == null || _source == null) return;
+        var metric = _source.Selected;
+        var segments = _source.SegmentsFor(metric);
+        _densityPresets.gameObject.SetActive(metric != GraphSources.None);
+        if (_preset != null && (metric != _previewMetric || segments != _previewSegments))
         {
-            var values = new float[segments];
+            var values = metric == GraphSources.None ? Array.Empty<float>() : new float[segments];
             for (var i = 0; i < values.Length; i++)
             {
                 var coordinate = (i + 0.5f) * PresetScale / segments - 0.5f;
-                values[i] = _preset(coordinate) * (sps ? 0.65f : 1f);
+                var sample = _preset(coordinate);
+                values[i] = metric switch
+                {
+                    GraphSources.AverageSps => sample * 0.65f,
+                    GraphSources.Pass => sample * sample * 0.08f,
+                    GraphSources.Tech => sample * (0.35f + 0.18f * Mathf.Sin(coordinate * 0.46f)),
+                    _ => sample
+                };
             }
-            _dial.SetDensity(values, Duration, _supportsMapAnalysis ? PreviewDeaths : null);
-            _previewSps = sps;
+            _dial.SetDensity(values, Duration, _source.Insight.SupportsMapAnalysis ? PreviewDeaths : null);
+            _previewMetric = metric;
             _previewSegments = segments;
         }
         _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120);
@@ -302,7 +306,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     {
         if (_dial == null) return;
         _preset = sample;
-        _previewSps = null;
+        _previewMetric = null;
         Refresh();
     }
 }

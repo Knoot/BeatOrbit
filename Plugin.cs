@@ -38,6 +38,7 @@ internal sealed class OrbitMenuButton : IInitializable, IDisposable
 
     public void Initialize()
     {
+        _ = new GraphSources().Selected;
         _buttons.RegisterButton(_button);
         Plugin.Log.Info("Registered BeatOrbit in the MODS menu.");
     }

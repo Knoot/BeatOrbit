@@ -35,17 +35,11 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.Initialize(_clock, text);
         ConfigurePersonalBest(dial);
 
-        var source = new BeatInsightSource();
-        if (!source.SupportsDensity) return;
+        var source = new GraphSources();
         var model = _model ?? MenuModelCapture.Model;
-        if (model == null)
-        {
-            Plugin.Log.Warn("BeatOrbit: no BeatmapLevelsModel; showing timer.");
-            return;
-        }
 
         _request = new CancellationTokenSource();
-        dial.Analysis = source.Analyze(model, _setup.beatmapKey, _request.Token);
+        dial.Analysis = source.Analyze(model, _setup.beatmapKey, _setup.beatmapLevel.songDuration, _request.Token);
     }
 
     private void ConfigurePersonalBest(OrbitDial dial)

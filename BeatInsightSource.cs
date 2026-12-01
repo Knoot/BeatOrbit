@@ -18,7 +18,8 @@ internal sealed class BeatInsightSource
     internal bool SupportsMapAnalysis => _mapAnalysis != null;
     internal bool SupportsSegmentCount => SupportsMapAnalysis || _segmentedDensity != null;
     internal bool SupportsDensity => SupportsSegmentCount || _density != null;
-    internal int SegmentCount => SupportsSegmentCount ? Math.Max(30, Math.Min(360, Plugin.Settings.GraphSegments)) : 90;
+    internal static int ConfiguredSegmentCount => Math.Max(30, Math.Min(360, Plugin.Settings.GraphSegments));
+    internal int SegmentCount => SupportsSegmentCount ? ConfiguredSegmentCount : 90;
 
     internal BeatInsightSource()
     {
@@ -47,17 +48,21 @@ internal sealed class BeatInsightSource
         }
     }
 
-    internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel model, BeatmapKey key, CancellationToken token)
+    internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel model, BeatmapKey key, string metric, CancellationToken token)
     {
         try
         {
             var segmentCount = SegmentCount;
             if (_mapAnalysis != null)
             {
-                var swings = Plugin.Settings.GraphMetric == "Average SPS";
+                var swings = metric == GraphSources.AverageSps;
                 var deaths = Plugin.Settings.ShowDeaths;
-                var names = "Timeline" + (swings ? ", Average" : "") + (deaths ? ", OwnDeaths, ImportedDeaths" : "");
-                var result = await Invoke(_mapAnalysis, new object[] { model, key, Enum.Parse(_metrics!, names), segmentCount, token });
+                var names = new List<string>();
+                if (metric != GraphSources.None) names.Add("Timeline");
+                if (swings) names.Add("Average");
+                if (deaths) names.AddRange(new[] { "OwnDeaths", "ImportedDeaths" });
+                if (names.Count == 0) return null;
+                var result = await Invoke(_mapAnalysis, new object[] { model, key, Enum.Parse(_metrics!, string.Join(", ", names)), segmentCount, token });
                 token.ThrowIfCancellationRequested();
                 var timeline = Read(result, "Timeline");
                 var density = ReadDensity(timeline);

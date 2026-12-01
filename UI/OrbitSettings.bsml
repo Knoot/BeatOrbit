@@ -5,9 +5,7 @@
     <tab id="graph-tab" tags="orbit-settings" tab-name="Graph">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
             <list-setting text="Graph style" value="GraphStyle" options="Styles" apply-on-change="true" />
-            <vertical id="graph-metric" child-expand-height="false" child-control-height="true">
-                <list-setting text="Graph metric" value="GraphMetric" options="Metrics" apply-on-change="true" />
-            </vertical>
+            <list-setting text="Graph source" value="GraphMetric" options="Metrics" apply-on-change="true" />
             <vertical id="graph-segments" child-expand-height="false" child-control-height="true">
                 <slider-setting text="Graph segments" value="GraphSegments" min="30" max="360" increment="30"
                     integer-only="true" apply-on-change="true" />
