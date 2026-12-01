@@ -117,6 +117,13 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         get => Plugin.Settings.ShowPointer;
         set { Plugin.Settings.ShowPointer = value; Preview.Refresh(); }
     }
+
+    [UIValue("GrayBelowPersonalBest")]
+    public bool GrayBelowPersonalBest
+    {
+        get => Plugin.Settings.GrayBelowPersonalBest;
+        set { Plugin.Settings.GrayBelowPersonalBest = value; Preview.Refresh(); }
+    }
 }
 
 public sealed class OrbitPreviewView : BSMLResourceViewController
@@ -171,7 +178,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     internal void Refresh()
     {
         if (_dial == null) return;
-        _dial.SetTime(_time, Duration);
+        _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120);
         _dial.SetVerticesDirty();
     }
 

@@ -2,6 +2,7 @@
     <list-setting text="Graph style" value="GraphStyle" options="Styles" apply-on-change="true" />
     <toggle-setting text="Grow inward" value="Inward" apply-on-change="true" />
     <list-setting text="Timer mode" value="TimerMode" options="Timers" apply-on-change="true" />
+    <toggle-setting text="Gray timer below PB" value="GrayBelowPersonalBest" apply-on-change="true" />
     <slider-setting text="Ring radius" value="Radius" min="6" max="9.5" increment="0.1" apply-on-change="true" />
     <slider-setting text="Graph height" value="GraphHeight" min="0.5" max="4" increment="0.1" apply-on-change="true" />
     <slider-setting text="Graph opacity" value="GraphOpacity" min="0" max="1" increment="0.05" apply-on-change="true" />

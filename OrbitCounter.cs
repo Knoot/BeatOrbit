@@ -14,6 +14,8 @@ public sealed class OrbitCounter : BasicCustomCounter
     [Inject] private AudioTimeSyncController _clock = null!;
     [Inject] private GameplayCoreSceneSetupData _setup = null!;
     [InjectOptional] private BeatmapLevelsModel? _model = null;
+    [InjectOptional] private PlayerDataModel? _playerData = null;
+    [InjectOptional] private ScoreController? _score = null;
     private GameObject? _root;
     private CancellationTokenSource? _request;
 
@@ -34,6 +36,7 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.rectTransform.sizeDelta = new Vector2(29, 29);
         dial.raycastTarget = false;
         dial.Initialize(_clock, text);
+        ConfigurePersonalBest(dial);
 
         var model = _model ?? MenuModelCapture.Model;
         if (model == null)
@@ -44,6 +47,21 @@ public sealed class OrbitCounter : BasicCustomCounter
 
         _request = new CancellationTokenSource();
         dial.Analysis = Analyze(model, _setup.beatmapKey, _request.Token);
+    }
+
+    private void ConfigurePersonalBest(OrbitDial dial)
+    {
+        if (!Plugin.Settings.GrayBelowPersonalBest || _score == null ||
+            _setup.practiceSettings != null || _setup.transformedBeatmapData == null)
+            return;
+
+        var key = _setup.beatmapKey;
+        var record = _playerData?.playerData.TryGetPlayerLevelStatsData(in key);
+        if (record == null || !record.validScore || record.highScore <= 0) return;
+
+        var mapMaximum = ScoreModel.ComputeMaxMultipliedScoreForBeatmap(_setup.transformedBeatmapData);
+        if (mapMaximum > 0)
+            dial.TrackPersonalBest(_score, record.highScore, mapMaximum);
     }
 
     private static async Task<DensityTimeline?> Analyze(

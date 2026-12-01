@@ -12,6 +12,7 @@ namespace BeatOrbit;
 internal sealed class OrbitDial : Graphic
 {
     private static readonly Color32 RingPassed = new(85, 218, 255, 255);
+    private static readonly Color32 RingBelowPersonalBest = new(138, 143, 151, 255);
     private static readonly Color32 RingFuture = new(51, 59, 75, 255);
     private static readonly Color32 GraphPassed = new(45, 45, 45, 255);
     private static readonly Color32 AreaOutlinePassed = new(221, 221, 221, 255);
@@ -39,6 +40,10 @@ internal sealed class OrbitDial : Graphic
     private string? _timerMode;
     private CurvedCanvasSettingsHelper? _previewCurvature;
     private float _previewRadius;
+    private ScoreController? _score;
+    private int _personalBest;
+    private int _mapMaximum;
+    private bool _belowPersonalBest;
     internal Task<DensityTimeline?>? Analysis { get; set; }
 
     internal void Initialize(AudioTimeSyncController clock, TMP_Text label)
@@ -50,6 +55,13 @@ internal sealed class OrbitDial : Graphic
     }
 
     internal void SetLabel(TMP_Text label) => _label = label;
+
+    internal void TrackPersonalBest(ScoreController score, int personalBest, int mapMaximum)
+    {
+        _score = score;
+        _personalBest = personalBest;
+        _mapMaximum = mapMaximum;
+    }
 
     internal void UseCurvedPreview()
     {
@@ -84,10 +96,14 @@ internal sealed class OrbitDial : Graphic
             }
         }
 
-        SetTime(_clock.songTime, _clock.songLength);
+        var playedMaximum = _score != null ? _score.immediateMaxPossibleMultipliedScore : 0;
+        // The modified score is on the same scale as the saved personal best.
+        var belowBest = _score != null && !_score.invalidated && playedMaximum > 0 &&
+                        Math.Round((double)_score.modifiedScore * _mapMaximum / playedMaximum) < _personalBest;
+        SetTime(_clock.songTime, _clock.songLength, belowBest);
     }
 
-    internal void SetTime(float time, float length)
+    internal void SetTime(float time, float length, bool belowPersonalBest = false)
     {
         var validClock = length > 0 && !float.IsInfinity(length) &&
                          !float.IsNaN(time) && !float.IsInfinity(time);
@@ -111,9 +127,11 @@ internal sealed class OrbitDial : Graphic
                 : $"{(mode == "Remaining" ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
         }
 
-        if (progress == _progress && aligned == _densityAligned) return;
+        var shadeRing = Plugin.Settings.GrayBelowPersonalBest && belowPersonalBest;
+        if (progress == _progress && aligned == _densityAligned && shadeRing == _belowPersonalBest) return;
         _progress = progress;
         _densityAligned = aligned;
+        _belowPersonalBest = shadeRing;
         SetVerticesDirty();
     }
 
@@ -124,20 +142,21 @@ internal sealed class OrbitDial : Graphic
         var settings = Plugin.Settings;
         var radius = Mathf.Clamp(settings.Radius, 6f, 9.5f);
         var progress = Mathf.Clamp01(_progress);
+        var passedRingColor = _belowPersonalBest ? RingBelowPersonalBest : RingPassed;
         const int steps = 90;
         for (var i = 0; i < steps; i++)
         {
             var start = (float)i / steps;
             var end = (float)(i + 1) / steps;
             var split = Mathf.Clamp(progress, start, end);
-            Arc(mesh, start, split, radius - 0.55f, radius, RingPassed);
+            Arc(mesh, start, split, radius - 0.55f, radius, passedRingColor);
             Arc(mesh, split, end, radius - 0.55f, radius, RingFuture);
         }
 
         if (progress > 0 && progress < 1)
         {
-            Dot(mesh, Point(0, radius - 0.275f), 0.275f, RingPassed);
-            Dot(mesh, Point(progress, radius - 0.275f), 0.275f, RingPassed);
+            Dot(mesh, Point(0, radius - 0.275f), 0.275f, passedRingColor);
+            Dot(mesh, Point(progress, radius - 0.275f), 0.275f, passedRingColor);
         }
 
         if (_densityAligned && _density is { } values && _maximum > 0)

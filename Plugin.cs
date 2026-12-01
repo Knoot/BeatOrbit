@@ -57,6 +57,7 @@ public class OrbitConfig
     public virtual bool ShadePassed { get; set; } = true;
     public virtual bool HighlightPeaks { get; set; } = true;
     public virtual bool ShowPointer { get; set; } = true;
+    public virtual bool GrayBelowPersonalBest { get; set; } = true;
 }
 
 internal sealed class MenuModelCapture
