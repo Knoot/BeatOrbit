@@ -58,6 +58,10 @@ public class OrbitConfig
     public virtual bool HighlightPeaks { get; set; } = true;
     public virtual bool ShowPointer { get; set; } = true;
     public virtual bool GrayBelowPersonalBest { get; set; } = true;
+    public virtual string GraphMetric { get; set; } = "Density";
+    public virtual bool ShowDeaths { get; set; } = true;
+    public virtual string DeathMarkerShape { get; set; } = "Dots";
+    public virtual int DeathMarkerSize { get; set; } = 100;
 }
 
 internal sealed class MenuModelCapture

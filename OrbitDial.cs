@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BeatInsight.Mod;
 using HMUI;
 using TMPro;
 using UnityEngine;
@@ -44,7 +43,8 @@ internal sealed class OrbitDial : Graphic
     private int _personalBest;
     private int _mapMaximum;
     private bool _belowPersonalBest;
-    internal Task<DensityTimeline?>? Analysis { get; set; }
+    private IReadOnlyList<OrbitDeathMarker> _deaths = Array.Empty<OrbitDeathMarker>();
+    internal Task<OrbitAnalysis?>? Analysis { get; set; }
 
     internal void Initialize(AudioTimeSyncController clock, TMP_Text label)
     {
@@ -69,10 +69,11 @@ internal sealed class OrbitDial : Graphic
         material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
     }
 
-    internal void SetDensity(IReadOnlyList<float> density, float duration)
+    internal void SetDensity(IReadOnlyList<float> density, float duration, IReadOnlyList<OrbitDeathMarker>? deaths = null)
     {
         _density = density;
         _densityDuration = duration;
+        _deaths = deaths ?? Array.Empty<OrbitDeathMarker>();
         _maximum = 0;
         foreach (var value in density)
             _maximum = Mathf.Max(_maximum, value);
@@ -86,14 +87,8 @@ internal sealed class OrbitDial : Graphic
         {
             Analysis = null;
             var timeline = analysis.Result;
-            if (timeline?.Status == DensityStatus.Available && timeline.DurationSeconds is float duration)
-            {
-                SetDensity(timeline.Segments, duration);
-            }
-            else if (timeline?.Reason is string reason)
-            {
-                Plugin.Log.Warn($"BeatOrbit density unavailable: {reason}");
-            }
+            if (timeline?.Duration is float duration)
+                SetDensity(timeline.Values, duration, timeline.Deaths);
         }
 
         var playedMaximum = _score != null ? _score.immediateMaxPossibleMultipliedScore : 0;
@@ -188,6 +183,20 @@ internal sealed class OrbitDial : Graphic
             }
         }
 
+        if (_densityAligned && settings.ShowDeaths)
+        {
+            var size = 0.21f * Mathf.Clamp(settings.DeathMarkerSize, 100, 350) / 100f;
+            foreach (var death in _deaths)
+            {
+                var tint = death.Imported ? new Color32(255, 221, 74, 255) : new Color32(245, 71, 78, 255);
+                var center = Point(death.Position, radius + Mathf.Max(0.25f, size + 0.04f));
+                if (settings.DeathMarkerShape == "Crosses")
+                    Cross(mesh, center, size, tint);
+                else
+                    Dot(mesh, center, size, tint);
+            }
+        }
+
         if (!settings.ShowPointer) return;
         for (var dash = 0; dash < 7; dash++)
         {
@@ -265,6 +274,25 @@ internal sealed class OrbitDial : Graphic
         vertex.uv0 = new Vector2(0.5f, 0.5f);
         vertex.uv2 = new Vector2(_previewRadius, 0);
         mesh.AddVert(vertex);
+    }
+
+    private void Cross(VertexHelper mesh, Vector2 center, float extent, Color32 tint)
+    {
+        var diagonal = new Vector2(extent * 0.8f, extent * 0.8f);
+        Stroke(diagonal);
+        Stroke(new Vector2(-diagonal.x, diagonal.y));
+
+        void Stroke(Vector2 axis)
+        {
+            var edge = new Vector2(-axis.y, axis.x) * 0.25f;
+            var index = mesh.currentVertCount;
+            AddVertex(mesh, center - axis - edge, tint);
+            AddVertex(mesh, center - axis + edge, tint);
+            AddVertex(mesh, center + axis + edge, tint);
+            AddVertex(mesh, center + axis - edge, tint);
+            mesh.AddTriangle(index, index + 1, index + 2);
+            mesh.AddTriangle(index + 2, index + 3, index);
+        }
     }
 
     private void Dot(VertexHelper mesh, Vector2 center, float radius, Color32 tint)

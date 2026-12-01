@@ -1,7 +1,4 @@
-using System;
 using System.Threading;
-using System.Threading.Tasks;
-using BeatInsight.Mod;
 using CountersPlus.Counters.Custom;
 using TMPro;
 using UnityEngine;
@@ -38,6 +35,8 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.Initialize(_clock, text);
         ConfigurePersonalBest(dial);
 
+        var source = new BeatInsightSource();
+        if (!source.SupportsDensity) return;
         var model = _model ?? MenuModelCapture.Model;
         if (model == null)
         {
@@ -46,7 +45,7 @@ public sealed class OrbitCounter : BasicCustomCounter
         }
 
         _request = new CancellationTokenSource();
-        dial.Analysis = Analyze(model, _setup.beatmapKey, _request.Token);
+        dial.Analysis = source.Analyze(model, _setup.beatmapKey, _request.Token);
     }
 
     private void ConfigurePersonalBest(OrbitDial dial)
@@ -62,24 +61,6 @@ public sealed class OrbitCounter : BasicCustomCounter
         var mapMaximum = ScoreModel.ComputeMaxMultipliedScoreForBeatmap(_setup.transformedBeatmapData);
         if (mapMaximum > 0)
             dial.TrackPersonalBest(_score, record.highScore, mapMaximum);
-    }
-
-    private static async Task<DensityTimeline?> Analyze(
-        BeatmapLevelsModel model, BeatmapKey key, CancellationToken token)
-    {
-        try
-        {
-            return await DensityApi.AnalyzeAsync(model, key, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            return null;
-        }
-        catch (Exception error)
-        {
-            Plugin.Log.Warn($"BeatOrbit density analysis failed: {error}");
-            return null;
-        }
     }
 
     public override void CounterDestroy()
