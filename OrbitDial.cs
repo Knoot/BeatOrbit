@@ -14,6 +14,7 @@ internal sealed class OrbitDial : Graphic
     private static readonly Color32 RingPassed = new(85, 218, 255, 255);
     private static readonly Color32 RingFuture = new(51, 59, 75, 255);
     private static readonly Color32 GraphPassed = new(45, 45, 45, 255);
+    private static readonly Color32 AreaOutlinePassed = new(221, 221, 221, 255);
     // BeatInsight's density palette uses absolute values at 2.5 objects/s intervals.
     private static readonly Color32[] DensityColors =
     {
@@ -43,6 +44,7 @@ internal sealed class OrbitDial : Graphic
     internal void Initialize(AudioTimeSyncController clock, TMP_Text label)
     {
         _clock = clock;
+        material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
         SetLabel(label);
         Update();
     }
@@ -141,21 +143,22 @@ internal sealed class OrbitDial : Graphic
         if (_densityAligned && _density is { } values && _maximum > 0)
         {
             var area = string.Equals(settings.GraphStyle, "Area", StringComparison.OrdinalIgnoreCase);
-            if (area || string.Equals(settings.GraphStyle, "Line", StringComparison.OrdinalIgnoreCase))
+            var filled = string.Equals(settings.GraphStyle, "Filled", StringComparison.OrdinalIgnoreCase);
+            if (area || filled || string.Equals(settings.GraphStyle, "Line", StringComparison.OrdinalIgnoreCase))
             {
                 for (var i = 1; i < values.Count; i++)
                 {
                     var start = (i - 0.5f) / values.Count;
                     var end = (i + 0.5f) / values.Count;
-                    if (area)
-                        DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: false, opacity: 0.28f);
-                    DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: true);
+                    if (area || filled)
+                        DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: false, opacity: area ? 0.28f : 0.8f);
+                    if (!filled)
+                        DrawDensity(mesh, progress, start, end, values[i - 1], values[i], line: true, lightPassed: area);
                 }
             }
             else
             {
-                var filled = string.Equals(settings.GraphStyle, "Filled", StringComparison.OrdinalIgnoreCase);
-                var gap = filled ? 0f : 0.29f;
+                const float gap = 0.29f;
                 for (var i = 0; i < values.Count; i++)
                 {
                     if (values[i] <= 0) continue;
@@ -176,14 +179,15 @@ internal sealed class OrbitDial : Graphic
     }
 
     private void DrawDensity(VertexHelper mesh, float progress, float start, float end,
-        float startDensity, float endDensity, bool line, float opacity = 1f)
+        float startDensity, float endDensity, bool line, float opacity = 1f, bool lightPassed = false)
     {
         var split = Mathf.Clamp(progress, start, end);
         var middle = Mathf.Lerp(startDensity, endDensity, (split - start) / (end - start));
         var shade = Plugin.Settings.ShadePassed;
+        var passed = WithOpacity(lightPassed ? AreaOutlinePassed : GraphPassed, opacity);
         DrawDensityBand(mesh, start, split, startDensity, middle, line,
-            shade ? WithOpacity(GraphPassed, opacity) : DensityColor(startDensity, opacity),
-            shade ? WithOpacity(GraphPassed, opacity) : DensityColor(middle, opacity));
+            shade ? passed : DensityColor(startDensity, opacity),
+            shade ? passed : DensityColor(middle, opacity));
         DrawDensityBand(mesh, split, end, middle, endDensity, line,
             DensityColor(middle, opacity), DensityColor(endDensity, opacity));
     }
@@ -236,12 +240,6 @@ internal sealed class OrbitDial : Graphic
 
     private void AddVertex(VertexHelper mesh, Vector2 point, Color32 tint)
     {
-        if (_previewCurvature == null)
-        {
-            mesh.AddVert(point, tint, Vector2.zero);
-            return;
-        }
-
         var vertex = UIVertex.simpleVert;
         vertex.position = point;
         vertex.color = tint;
