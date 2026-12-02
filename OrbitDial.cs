@@ -64,6 +64,22 @@ internal sealed class OrbitDial : Graphic
 
     internal void SetLabel(TMP_Text label) => _label = label;
 
+    internal void ApplyAudioSettings()
+    {
+        if (_audioMaterial != null) AudioReactiveMaterial.ApplySettings(_audioMaterial);
+    }
+
+    internal void ResetGraph(bool liveSpectrum)
+    {
+        Analysis = null;
+        _liveSpectrum = liveSpectrum && _audioMaterial != null;
+        _density = null;
+        _densityDuration = null;
+        _maximum = 0;
+        _deaths = Array.Empty<OrbitDeathMarker>();
+        SetVerticesDirty();
+    }
+
     protected override void OnDestroy()
     {
         if (_audioMaterial != null) Destroy(_audioMaterial);

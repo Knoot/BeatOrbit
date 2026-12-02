@@ -18,10 +18,16 @@ internal static class AudioReactiveMaterial
     internal static Material? Create()
     {
         var intensity = Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
-        if (!Plugin.Settings.AudioReactiveGraph || intensity == 0) return null;
+        if (!Plugin.Settings.InGameSettings && (!Plugin.Settings.AudioReactiveGraph || intensity == 0)) return null;
         var material = CreateDebug();
-        if (material != null) material.SetFloat("_AudioIntensity", intensity / 100f);
+        if (material != null) ApplySettings(material);
         return material;
+    }
+
+    internal static void ApplySettings(Material material)
+    {
+        var intensity = Plugin.Settings.AudioReactiveGraph ? Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200) : 0;
+        material.SetFloat("_AudioIntensity", intensity / 100f);
     }
 
     internal static Material? CreateDebug()

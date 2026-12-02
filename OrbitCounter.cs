@@ -13,6 +13,7 @@ public sealed class OrbitCounter : BasicCustomCounter
     [InjectOptional] private BeatmapLevelsModel? _model = null;
     [InjectOptional] private PlayerDataModel? _playerData = null;
     [InjectOptional] private ScoreController? _score = null;
+    [InjectOptional] private SaberManager? _sabers = null;
     private GameObject? _root;
     private GameObject? _audioDebug;
     private CancellationTokenSource? _request;
@@ -36,25 +37,34 @@ public sealed class OrbitCounter : BasicCustomCounter
         var source = GraphSources.Shared;
         dial.Initialize(_clock, text, source.Selected == GraphSources.None);
         ConfigurePersonalBest(dial);
-        if (Plugin.Settings.AudioLinkDebug && AudioReactiveMaterial.IsAvailable)
+        if (Plugin.Settings.InGameSettings && AudioReactiveMaterial.IsAvailable)
         {
             var canvas = CanvasUtility.GetCanvasFromID(-1);
-            if (canvas != null) _audioDebug = AudioLinkDebugPanel.Create(canvas, _root.layer);
+            if (canvas != null) _audioDebug = AudioLinkDebugPanel.Create(canvas, _root.layer, _sabers, dial,
+                () => ReloadGraph(dial));
             if (_audioDebug != null)
-                Plugin.Log.Debug("Created AudioLink Debug on the main HUD canvas.");
+                Plugin.Log.Debug("Created BeatOrbit settings on the main HUD canvas.");
             else
-                Plugin.Log.Warn("AudioLink Debug unavailable: main HUD canvas or shader missing.");
+                Plugin.Log.Warn("In-game settings unavailable: main HUD canvas or shader missing.");
         }
 
-        var model = _model ?? MenuModelCapture.Model;
+        ReloadGraph(dial);
+    }
 
+    private void ReloadGraph(OrbitDial dial)
+    {
+        var source = GraphSources.Shared;
+        _request?.Cancel();
+        _request?.Dispose();
+        dial.ResetGraph(source.Selected == GraphSources.None);
         _request = new CancellationTokenSource();
-        dial.Analysis = source.Analyze(model, _setup.beatmapKey, _setup.beatmapLevel.songDuration, _request.Token);
+        dial.Analysis = source.Analyze(_model ?? MenuModelCapture.Model, _setup.beatmapKey,
+            _setup.beatmapLevel.songDuration, _request.Token);
     }
 
     private void ConfigurePersonalBest(OrbitDial dial)
     {
-        if (!Plugin.Settings.GrayBelowPersonalBest || _score == null ||
+        if (_score == null ||
             _setup.practiceSettings != null || _setup.transformedBeatmapData == null)
             return;
 

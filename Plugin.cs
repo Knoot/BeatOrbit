@@ -65,7 +65,7 @@ public class OrbitConfig
     public virtual int DeathMarkerSize { get; set; } = 100;
     public virtual bool AudioReactiveGraph { get; set; } = true;
     public virtual int AudioIntensity { get; set; } = 100;
-    public virtual bool AudioLinkDebug { get; set; } = true;
+    public virtual bool InGameSettings { get; set; }
 }
 
 internal sealed class MenuModelCapture

@@ -1,50 +1,89 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR;
 
 namespace BeatOrbit;
 
 internal sealed class AudioLinkDebugPanel : Graphic
 {
     private const float Width = 32f;
-    private const float Height = 22f;
+    private const float Height = 52f;
+    private const int RowsPerPage = 4;
+    private const float FirstRowY = -27.6f;
+    private const float RowSpacing = 3.25f;
+    /* Meter display is temporarily disabled.
     private static readonly string[] BandNames = { "Bass", "Low Mid", "High Mid", "Treble" };
     private static readonly Color32[] BandColors =
     {
         new(54, 184, 232, 255), new(48, 204, 148, 255),
         new(170, 140, 246, 255), new(255, 190, 32, 255)
     };
+    private static float BandX(int index) => -11.25f + 7.5f * index;
+    */
     private static readonly Color32 Track = new(39, 49, 66, 255);
     private Material? _ownedMaterial;
+    private SaberManager? _sabers;
+    private OrbitDial? _dial;
+    private TMP_Text? _toggleLabel;
+    private TMP_Text? _intensityLabel;
+    private RectTransform? _sliderThumb;
+    private bool _leftPressed;
+    private bool _rightPressed;
+    private Action? _reloadGraph;
+    private readonly List<(string Name, Func<string> Value, Action<int> Change)> _settings = new();
+    private readonly TMP_Text[] _rows = new TMP_Text[RowsPerPage];
+    private TMP_Text? _pageLabel;
+    private int _page;
+    private int _selectedRow;
 
-    internal static GameObject? Create(Canvas canvas, int layer)
+    internal static GameObject? Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
     {
         var shaderMaterial = AudioReactiveMaterial.CreateDebug();
         if (shaderMaterial == null) return null;
 
-        var panel = new GameObject("BeatOrbit AudioLink Debug", typeof(RectTransform));
+        var panel = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform));
         panel.layer = layer;
         var rect = (RectTransform)panel.transform;
         rect.SetParent(canvas.transform, false);
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, (Height - 11f) / Height);
         rect.anchoredPosition = new Vector2(55f, 17f);
         rect.sizeDelta = new Vector2(Width, Height);
 
         var graphic = panel.AddComponent<AudioLinkDebugPanel>();
         graphic._ownedMaterial = shaderMaterial;
+        graphic._sabers = sabers;
+        graphic._dial = dial;
+        graphic._reloadGraph = reloadGraph;
         graphic.material = shaderMaterial;
         graphic.raycastTarget = false;
+        /*
         graphic.Label("BeatOrbit · AudioLink Debug", 0, 9.4f, 29, 1.65f);
         for (var i = 0; i < BandNames.Length; i++)
             graphic.Label(BandNames[i], BandX(i), 0.1f, 7.3f, 1.3f);
         graphic.Label("45 Hz", -12.4f, -9.4f, 6, 1.05f);
         graphic.Label("10 kHz", 12.4f, -9.4f, 6, 1.05f);
+        */
+        graphic._toggleLabel = graphic.Label("", 0, -13.25f, 30, 1.4f);
+        graphic._intensityLabel = graphic.Label("", 0, -16.3f, 30, 1.25f);
+        graphic._sliderThumb = graphic.Label("│", 0, -18.65f, 2f, 1.8f).rectTransform;
+        graphic.Label("PC: F7 toggle · F9 − · F10 +", 0, -21.1f, 30, 1.0f);
+        graphic._pageLabel = graphic.Label("", 0, -24.4f, 30, 1.35f);
+        for (var i = 0; i < RowsPerPage; i++)
+            graphic._rows[i] = graphic.Label("", 0, FirstRowY - i * RowSpacing, 30, 1.18f);
+        graphic.Label("PgUp / PgDn page · arrow keys adjust", 0, -40.1f, 31, 1.0f);
+        graphic.AddSettings();
+        graphic.RefreshControls();
         return panel;
     }
 
     protected override void OnPopulateMesh(VertexHelper mesh)
     {
         mesh.Clear();
+        /*
         Quad(mesh, -16, -11, 16, 11, new Color32(20, 25, 34, 245));
         for (var i = 0; i < BandNames.Length; i++)
         {
@@ -63,14 +102,194 @@ internal sealed class AudioLinkDebugPanel : Graphic
             var tint = Color32.Lerp(BandColors[0], BandColors[3], fraction);
             Quad(mesh, x, -8.35f, x + spacing - 0.08f, -1.25f, tint, 16 + fraction);
         }
+        */
+
+        Quad(mesh, -16, -41f, 16, -11.5f, new Color32(20, 25, 34, 245));
+        Quad(mesh, -14, -14.6f, 14, -11.95f, Track);
+        Quad(mesh, -14, -19.45f, 14, -17.85f, Track);
+        Quad(mesh, -14, -25.7f, 14, -23.1f, Track);
+        for (var i = 0; i < RowsPerPage; i++)
+        {
+            var y = FirstRowY - i * RowSpacing;
+            Quad(mesh, -14, y - 1.3f, 14, y + 1.3f, Track);
+        }
     }
 
-    private void Label(string value, float x, float y, float width, float size)
+    private void Update()
+    {
+        if (_sabers != null)
+        {
+            ReadHand(XRNode.LeftHand, _sabers.leftSaber, ref _leftPressed);
+            ReadHand(XRNode.RightHand, _sabers.rightSaber, ref _rightPressed);
+        }
+
+        if (!Application.isFocused) return;
+        if (Input.GetKeyDown(KeyCode.F7)) ToggleEffect();
+        if (Input.GetKeyDown(KeyCode.F9)) SetIntensity(Plugin.Settings.AudioIntensity - 5);
+        if (Input.GetKeyDown(KeyCode.F10)) SetIntensity(Plugin.Settings.AudioIntensity + 5);
+        if (Input.GetKeyDown(KeyCode.PageUp)) MovePage(-1);
+        if (Input.GetKeyDown(KeyCode.PageDown)) MovePage(1);
+        if (Input.GetKeyDown(KeyCode.UpArrow)) MoveRow(-1);
+        if (Input.GetKeyDown(KeyCode.DownArrow)) MoveRow(1);
+        if (Input.GetKeyDown(KeyCode.LeftArrow)) ChangeSelected(-1);
+        if (Input.GetKeyDown(KeyCode.RightArrow)) ChangeSelected(1);
+        if (Input.GetMouseButton(0) && Camera.main is { } camera)
+        {
+            var ray = Cursor.lockState == CursorLockMode.Locked
+                ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f))
+                : camera.ScreenPointToRay(Input.mousePosition);
+            ApplyPointer(ray, Input.GetMouseButtonDown(0));
+        }
+    }
+
+    private void ReadHand(XRNode hand, Saber? saber, ref bool wasPressed)
+    {
+        var device = InputDevices.GetDeviceAtXRNode(hand);
+        var pressed = device.TryGetFeatureValue(UnityEngine.XR.CommonUsages.trigger, out var trigger) &&
+                      trigger >= (wasPressed ? 0.45f : 0.7f);
+        var clicked = pressed && !wasPressed;
+        wasPressed = pressed;
+        if (!pressed || saber == null) return;
+
+        ApplyPointer(new Ray(saber.transform.position, saber.transform.forward), clicked);
+    }
+
+    private void ApplyPointer(Ray ray, bool clicked)
+    {
+        var origin = rectTransform.InverseTransformPoint(ray.origin);
+        var direction = rectTransform.InverseTransformVector(ray.direction);
+        if (Mathf.Abs(direction.z) < 0.0001f) return;
+        var distance = -origin.z / direction.z;
+        if (distance < 0) return;
+        var hit = origin + distance * direction;
+        if (Mathf.Abs(hit.x) > 14.5f) return;
+
+        if (clicked && hit.y is >= -14.6f and <= -11.95f)
+            ToggleEffect();
+        else if (hit.y is >= -20f and <= -17.3f)
+            SetIntensity(5 * Mathf.RoundToInt(Mathf.InverseLerp(-14f, 14f, hit.x) * 40));
+        else if (clicked && hit.y is >= -25.7f and <= -23.1f)
+            MovePage(hit.x < 0 ? -1 : 1);
+        else if (clicked && hit.y is >= -38.7f and <= -26.2f)
+        {
+            var row = Mathf.RoundToInt((FirstRowY - hit.y) / RowSpacing);
+            if (row < 0 || row >= RowsPerPage || _page * RowsPerPage + row >= _settings.Count) return;
+            _selectedRow = row;
+            ChangeSelected(hit.x < 0 ? -1 : 1);
+        }
+    }
+
+    private void ToggleEffect()
+    {
+        Plugin.Settings.AudioReactiveGraph = !Plugin.Settings.AudioReactiveGraph;
+        _dial?.ApplyAudioSettings();
+        RefreshControls();
+    }
+
+    private void SetIntensity(int value)
+    {
+        var intensity = Mathf.Clamp(value, 0, 200);
+        if (intensity == Plugin.Settings.AudioIntensity) return;
+        Plugin.Settings.AudioIntensity = intensity;
+        _dial?.ApplyAudioSettings();
+        RefreshControls();
+    }
+
+    private void RefreshControls()
+    {
+        var intensity = Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
+        _toggleLabel!.text = Plugin.Settings.AudioReactiveGraph ? "Audio reactive graph: On" : "Audio reactive graph: Off";
+        _intensityLabel!.SetText("Audio intensity: {0}%", intensity);
+        _sliderThumb!.anchoredPosition = new Vector2(Mathf.Lerp(-14f, 14f, intensity / 200f), -18.65f);
+        _pageLabel!.text = $"‹     Settings {_page + 1}/{PageCount}     ›";
+        for (var i = 0; i < RowsPerPage; i++)
+        {
+            var index = _page * RowsPerPage + i;
+            _rows[i].text = index < _settings.Count
+                ? $"‹   {_settings[index].Name}: {_settings[index].Value()}   ›" : "";
+            _rows[i].color = i == _selectedRow ? new Color32(85, 218, 255, 255) : new Color32(190, 203, 222, 255);
+        }
+    }
+
+    private int PageCount => (_settings.Count + RowsPerPage - 1) / RowsPerPage;
+
+    private void MovePage(int step)
+    {
+        _page = (_page + step + PageCount) % PageCount;
+        _selectedRow = 0;
+        RefreshControls();
+    }
+
+    private void MoveRow(int step)
+    {
+        var count = Mathf.Min(RowsPerPage, _settings.Count - _page * RowsPerPage);
+        _selectedRow = (_selectedRow + count + step) % count;
+        RefreshControls();
+    }
+
+    private void ChangeSelected(int step)
+    {
+        _settings[_page * RowsPerPage + _selectedRow].Change(step);
+        _dial?.SetVerticesDirty();
+        RefreshControls();
+    }
+
+    private void AddSettings()
+    {
+        var settings = Plugin.Settings;
+        var source = GraphSources.Shared;
+        AddChoice("Style", () => settings.GraphStyle, value => settings.GraphStyle = value, "Bars", "Line", "Area", "Filled");
+        if (source.HasGraph)
+            AddChoice("Source", () => source.Selected, value => { settings.GraphMetric = value; _reloadGraph?.Invoke(); },
+                Array.ConvertAll(source.Options, item => (string)item));
+        if (source.HasSegmentCount)
+            _settings.Add(("Segments", () => settings.GraphSegments.ToString(),
+                step =>
+                {
+                    var count = Mathf.Clamp(settings.GraphSegments + step * 30, 30, 360);
+                    if (count == settings.GraphSegments) return;
+                    settings.GraphSegments = count;
+                    _reloadGraph?.Invoke();
+                }));
+        AddToggle("Gray passed", () => settings.ShadePassed, value => settings.ShadePassed = value);
+        AddToggle("Highlight peaks", () => settings.HighlightPeaks, value => settings.HighlightPeaks = value);
+        AddNumber("Ring radius", () => settings.Radius, value => settings.Radius = value, 6f, 9.5f, 0.1f);
+        AddNumber("Graph height", () => settings.GraphHeight, value => settings.GraphHeight = value, 0.5f, 4f, 0.1f);
+        AddNumber("Graph opacity", () => settings.GraphOpacity, value => settings.GraphOpacity = value, 0f, 1f, 0.05f);
+        AddToggle("Grow inward", () => settings.Inward, value => settings.Inward = value);
+        if (source.Insight.SupportsMapAnalysis)
+        {
+            AddToggle("Death markers", () => settings.ShowDeaths, value =>
+            {
+                settings.ShowDeaths = value;
+                if (value) _reloadGraph?.Invoke();
+            });
+            AddChoice("Marker shape", () => settings.DeathMarkerShape, value => settings.DeathMarkerShape = value, "Dots", "Crosses");
+            _settings.Add(("Marker size", () => $"{settings.DeathMarkerSize}%",
+                step => settings.DeathMarkerSize = Mathf.Clamp(settings.DeathMarkerSize + step * 10, 100, 350)));
+        }
+        AddToggle("Position marker", () => settings.ShowPointer, value => settings.ShowPointer = value);
+        AddChoice("Timer mode", () => settings.TimerMode, value => settings.TimerMode = value, "Elapsed", "Remaining", "Percent");
+        AddToggle("Gray below PB", () => settings.GrayBelowPersonalBest, value => settings.GrayBelowPersonalBest = value);
+    }
+
+    private void AddChoice(string name, Func<string> get, Action<string> set, params string[] values) =>
+        _settings.Add((name, get, step => set(values[(Mathf.Max(0, Array.IndexOf(values, get())) + step + values.Length) % values.Length])));
+
+    private void AddToggle(string name, Func<bool> get, Action<bool> set) =>
+        _settings.Add((name, () => get() ? "On" : "Off", _ => set(!get())));
+
+    private void AddNumber(string name, Func<float> get, Action<float> set, float min, float max, float increment) =>
+        _settings.Add((name, () => $"{get():0.00}", step =>
+            set(Mathf.Clamp(Mathf.Round((get() + step * increment) * 100f) / 100f, min, max))));
+
+    private TMP_Text Label(string value, float x, float y, float width, float size)
     {
         var item = new GameObject(value, typeof(RectTransform));
         item.layer = gameObject.layer;
         var rect = (RectTransform)item.transform;
         rect.SetParent(transform, false);
+        rect.anchorMin = rect.anchorMax = rectTransform.pivot;
         rect.anchoredPosition = new Vector2(x, y);
         rect.sizeDelta = new Vector2(width, 2.2f);
         var label = item.AddComponent<TextMeshProUGUI>();
@@ -80,9 +299,8 @@ internal sealed class AudioLinkDebugPanel : Graphic
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         label.color = new Color32(190, 203, 222, 255);
+        return label;
     }
-
-    private static float BandX(int index) => -11.25f + 7.5f * index;
 
     private static void Quad(VertexHelper mesh, float x0, float y0, float x1, float y1, Color32 tint, float signal = 0)
     {

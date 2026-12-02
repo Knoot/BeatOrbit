@@ -66,7 +66,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
                 "graph-appearance" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
-                "audio-reactivity" or "audio-intensity" or "audio-debug" => !AudioReactiveMaterial.IsAvailable,
+                "audio-reactivity" or "audio-intensity" or "in-game-settings" => !AudioReactiveMaterial.IsAvailable,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);
@@ -117,11 +117,11 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     [UIAction("format-audio-intensity")]
     private string FormatAudioIntensity(int value) => $"{value}%";
 
-    [UIValue("AudioLinkDebug")]
-    public bool AudioLinkDebug
+    [UIValue("InGameSettings")]
+    public bool InGameSettings
     {
-        get => Plugin.Settings.AudioLinkDebug;
-        set => Plugin.Settings.AudioLinkDebug = value;
+        get => Plugin.Settings.InGameSettings;
+        set => Plugin.Settings.InGameSettings = value;
     }
 
     [UIValue("ShowDeaths")]
