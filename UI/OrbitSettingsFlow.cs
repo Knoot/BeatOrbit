@@ -65,6 +65,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
                 "graph-tab" or "graph-appearance" => !source.HasGraph,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
+                "audio-reactivity" or "audio-intensity" or "audio-debug" => !AudioReactiveMaterial.IsAvailable,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);
@@ -96,6 +97,30 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     {
         get => Sources.Selected;
         set { Plugin.Settings.GraphMetric = value; Preview.Refresh(); }
+    }
+
+    [UIValue("AudioReactiveGraph")]
+    public bool AudioReactiveGraph
+    {
+        get => Plugin.Settings.AudioReactiveGraph;
+        set => Plugin.Settings.AudioReactiveGraph = value;
+    }
+
+    [UIValue("AudioIntensity")]
+    public int AudioIntensity
+    {
+        get => Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
+        set => Plugin.Settings.AudioIntensity = value;
+    }
+
+    [UIAction("format-audio-intensity")]
+    private string FormatAudioIntensity(int value) => $"{value}%";
+
+    [UIValue("AudioLinkDebug")]
+    public bool AudioLinkDebug
+    {
+        get => Plugin.Settings.AudioLinkDebug;
+        set => Plugin.Settings.AudioLinkDebug = value;
     }
 
     [UIValue("ShowDeaths")]

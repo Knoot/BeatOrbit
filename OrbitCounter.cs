@@ -14,6 +14,7 @@ public sealed class OrbitCounter : BasicCustomCounter
     [InjectOptional] private PlayerDataModel? _playerData = null;
     [InjectOptional] private ScoreController? _score = null;
     private GameObject? _root;
+    private GameObject? _audioDebug;
     private CancellationTokenSource? _request;
 
     public override void CounterInit()
@@ -34,6 +35,15 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.raycastTarget = false;
         dial.Initialize(_clock, text);
         ConfigurePersonalBest(dial);
+        if (Plugin.Settings.AudioLinkDebug && AudioReactiveMaterial.IsAvailable)
+        {
+            var canvas = CanvasUtility.GetCanvasFromID(-1);
+            if (canvas != null) _audioDebug = AudioLinkDebugPanel.Create(canvas, _root.layer);
+            if (_audioDebug != null)
+                Plugin.Log.Debug("Created AudioLink Debug on the main HUD canvas.");
+            else
+                Plugin.Log.Warn("AudioLink Debug unavailable: main HUD canvas or shader missing.");
+        }
 
         var source = GraphSources.Shared;
         var model = _model ?? MenuModelCapture.Model;
@@ -62,6 +72,12 @@ public sealed class OrbitCounter : BasicCustomCounter
         _request?.Cancel();
         _request?.Dispose();
         _request = null;
+        if (_audioDebug != null)
+        {
+            _audioDebug.SetActive(false);
+            UnityEngine.Object.Destroy(_audioDebug);
+        }
+        _audioDebug = null;
         if (_root != null)
         {
             _root.SetActive(false);

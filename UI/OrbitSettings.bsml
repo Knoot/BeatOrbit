@@ -22,7 +22,11 @@
                 <slider-setting text="Graph height" value="GraphHeight" min="0.5" max="4" increment="0.1" apply-on-change="true" />
                 <slider-setting text="Graph opacity" value="GraphOpacity" min="0" max="1" increment="0.05" apply-on-change="true" />
                 <toggle-setting text="Grow inward" value="Inward" apply-on-change="true" />
+                <toggle-setting id="audio-reactivity" text="Audio reactive graph" value="AudioReactiveGraph" apply-on-change="true" />
+                <slider-setting id="audio-intensity" text="Audio intensity" value="AudioIntensity" min="0" max="200" increment="5"
+                    integer-only="true" formatter="format-audio-intensity" apply-on-change="true" />
             </vertical>
+            <toggle-setting id="audio-debug" text="AudioLink debug panel" value="AudioLinkDebug" apply-on-change="true" />
         </vertical>
     </tab>
 

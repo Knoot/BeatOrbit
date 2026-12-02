@@ -63,6 +63,9 @@ public class OrbitConfig
     public virtual bool ShowDeaths { get; set; } = true;
     public virtual string DeathMarkerShape { get; set; } = "Dots";
     public virtual int DeathMarkerSize { get; set; } = 100;
+    public virtual bool AudioReactiveGraph { get; set; } = true;
+    public virtual int AudioIntensity { get; set; } = 100;
+    public virtual bool AudioLinkDebug { get; set; } = true;
 }
 
 internal sealed class MenuModelCapture
