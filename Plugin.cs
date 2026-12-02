@@ -38,7 +38,7 @@ internal sealed class OrbitMenuButton : IInitializable, IDisposable
 
     public void Initialize()
     {
-        _ = new GraphSources().Selected;
+        _ = GraphSources.Shared.Selected;
         _buttons.RegisterButton(_button);
         Plugin.Log.Info("Registered BeatOrbit in the MODS menu.");
     }
@@ -67,11 +67,15 @@ public class OrbitConfig
 
 internal sealed class MenuModelCapture
 {
-    internal static BeatmapLevelsModel? Model { get; private set; }
+    // Gameplay can reuse the game-owned model without extending its lifetime.
+    private static WeakReference<BeatmapLevelsModel>? _model;
+
+    internal static BeatmapLevelsModel? Model =>
+        _model != null && _model.TryGetTarget(out var model) ? model : null;
 
     [Inject]
     public MenuModelCapture([InjectOptional] BeatmapLevelsModel? model)
     {
-        Model = model;
+        _model = model == null ? null : new WeakReference<BeatmapLevelsModel>(model);
     }
 }

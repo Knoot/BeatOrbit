@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using IPA.Loader;
@@ -13,15 +14,16 @@ internal sealed class BeatmapScannerSource
 {
     private const int Format = 1;
     private const int MaxArrayLength = 1_000_000;
+    private const int MaxKeyBytes = 1024;
+    private const int ChunkSize = 1024;
     private readonly string? _identity;
 
     internal bool IsAvailable => _identity != null;
 
-    internal BeatmapScannerSource()
+    internal BeatmapScannerSource(PluginMetadata? plugin, Assembly? assembly)
     {
-        var plugin = PluginManager.GetPluginFromId("BeatmapScanner");
-        if (plugin?.Assembly == null || plugin.HVersion < new Hive.Versioning.Version("1.7.0")) return;
-        var hash = plugin.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        if (assembly == null || plugin == null || plugin.HVersion < new Hive.Versioning.Version("1.7.0")) return;
+        var hash = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == "AnalyzerHash")?.Value;
         if (!string.IsNullOrEmpty(hash))
             _identity = $"{Format}|{hash}";
@@ -54,6 +56,7 @@ internal sealed class BeatmapScannerSource
                 return File.Exists(identity) && File.ReadAllText(identity) == _identity ? values : Array.Empty<float>();
             }
             catch (IOException) { return Array.Empty<float>(); }
+            catch (InvalidDataException) { return Array.Empty<float>(); }
             catch (UnauthorizedAccessException) { return Array.Empty<float>(); }
         }, token);
     }
@@ -66,10 +69,25 @@ internal sealed class BeatmapScannerSource
         var entries = reader.ReadInt32();
         if (entries is < 1 or > 1024) return Array.Empty<float>();
 
+        var target = Encoding.UTF8.GetBytes(key);
+        Span<byte> keyBuffer = stackalloc byte[MaxKeyBytes];
         for (var i = 0; i < entries; i++)
         {
             token.ThrowIfCancellationRequested();
-            var match = reader.ReadString() == key;
+            // BinaryWriter prefixes the UTF-8 byte count as a 7-bit encoded integer.
+            var length = (int)reader.ReadByte();
+            if ((length & 0x80) != 0)
+                length = (length & 0x7f) | (reader.ReadByte() << 7);
+            if (length > MaxKeyBytes || length > file.Length - file.Position)
+                return Array.Empty<float>();
+            var keyBytes = keyBuffer.Slice(0, length);
+            for (var read = 0; read < length;)
+            {
+                var count = file.Read(keyBytes.Slice(read));
+                if (count == 0) throw new EndOfStreamException();
+                read += count;
+            }
+            var match = keyBytes.SequenceEqual(target);
             SkipArray(reader, sizeof(double));
             if (!match)
             {
@@ -77,38 +95,54 @@ internal sealed class BeatmapScannerSource
                 continue;
             }
 
-            var times = new float[ReadLength(reader)];
-            for (var j = 0; j < times.Length; j++) times[j] = reader.ReadSingle();
+            var timeCount = ReadArrayLength(reader, sizeof(float));
+            var timeStart = file.Position;
+            file.Seek((long)timeCount * sizeof(float), SeekOrigin.Current);
             if (tech) SkipArray(reader, sizeof(float));
-            if (times.Length == 0 || ReadLength(reader) != times.Length) return Array.Empty<float>();
+            if (timeCount == 0 || ReadArrayLength(reader, sizeof(float)) != timeCount) return Array.Empty<float>();
+            var valueStart = file.Position;
 
+            // Read matching chunks from the two arrays on the same open file.
+            Span<float> times = stackalloc float[ChunkSize];
             var values = new float[segments];
             var hasValue = false;
-            for (var j = 0; j < times.Length; j++)
+            for (var start = 0; start < timeCount; start += ChunkSize)
             {
-                if ((j & 1023) == 0) token.ThrowIfCancellationRequested();
-                var value = reader.ReadSingle();
-                var time = times[j];
-                if (!float.IsFinite(time) || !float.IsFinite(value) || time < 0 || time > duration || value < 0) continue;
-                var segment = Math.Max(0, Math.Min(segments - 1, (int)Math.Ceiling((double)time * segments / duration) - 1));
-                values[segment] = Math.Max(values[segment], value);
-                hasValue = true;
+                token.ThrowIfCancellationRequested();
+                var count = Math.Min(ChunkSize, timeCount - start);
+                var offset = (long)start * sizeof(float);
+                file.Position = timeStart + offset;
+                for (var j = 0; j < count; j++) times[j] = reader.ReadSingle();
+                token.ThrowIfCancellationRequested();
+
+                file.Position = valueStart + offset;
+                for (var j = 0; j < count; j++)
+                {
+                    var value = reader.ReadSingle();
+                    var time = times[j];
+                    if (!float.IsFinite(time) || !float.IsFinite(value) || time < 0 || time > duration || value < 0) continue;
+                    var segment = Math.Max(0, Math.Min(segments - 1, (int)Math.Ceiling((double)time * segments / duration) - 1));
+                    values[segment] = Math.Max(values[segment], value);
+                    hasValue = true;
+                }
             }
             return hasValue ? values : Array.Empty<float>();
         }
         return Array.Empty<float>();
     }
 
-    private static int ReadLength(BinaryReader reader)
+    private static int ReadArrayLength(BinaryReader reader, int elementBytes)
     {
         var length = reader.ReadInt32();
-        return length is >= 0 and <= MaxArrayLength ? length : throw new InvalidDataException("Invalid scanner cache array size.");
+        if (length is < 0 or > MaxArrayLength) throw new InvalidDataException("Invalid scanner cache array size.");
+        if ((long)length * elementBytes > reader.BaseStream.Length - reader.BaseStream.Position)
+            throw new EndOfStreamException();
+        return length;
     }
 
     private static void SkipArray(BinaryReader reader, int elementBytes)
     {
-        var bytes = (long)ReadLength(reader) * elementBytes;
-        if (bytes > reader.BaseStream.Length - reader.BaseStream.Position) throw new EndOfStreamException();
+        var bytes = (long)ReadArrayLength(reader, elementBytes) * elementBytes;
         reader.BaseStream.Seek(bytes, SeekOrigin.Current);
     }
 }

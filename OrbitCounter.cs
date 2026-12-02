@@ -35,7 +35,7 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.Initialize(_clock, text);
         ConfigurePersonalBest(dial);
 
-        var source = new GraphSources();
+        var source = GraphSources.Shared;
         var model = _model ?? MenuModelCapture.Model;
 
         _request = new CancellationTokenSource();

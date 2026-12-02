@@ -10,6 +10,7 @@ namespace BeatOrbit;
 
 internal sealed class OrbitDial : Graphic
 {
+    private const double MeshUpdateInterval = 1.0 / 30;
     private static readonly Color32 RingPassed = new(85, 218, 255, 255);
     private static readonly Color32 RingBelowPersonalBest = new(138, 143, 151, 255);
     private static readonly Color32 RingFuture = new(51, 59, 75, 255);
@@ -32,6 +33,7 @@ internal sealed class OrbitDial : Graphic
     private float? _densityDuration;
     private float _maximum;
     private float _progress = -1;
+    private double _nextMeshUpdate;
     private int _second = -1;
     private int _duration = -1;
     private int _percent = -1;
@@ -73,7 +75,7 @@ internal sealed class OrbitDial : Graphic
     {
         _density = density;
         _densityDuration = duration;
-        _deaths = deaths ?? Array.Empty<OrbitDeathMarker>();
+        _deaths = DeathMarkerClusters.Merge(deaths, density.Count);
         _maximum = 0;
         foreach (var value in density)
             _maximum = Mathf.Max(_maximum, value);
@@ -98,7 +100,7 @@ internal sealed class OrbitDial : Graphic
         SetTime(_clock.songTime, _clock.songLength, belowBest);
     }
 
-    internal void SetTime(float time, float length, bool belowPersonalBest = false)
+    internal void SetTime(float time, float length, bool belowPersonalBest = false, bool immediateMesh = false)
     {
         var validClock = length > 0 && !float.IsInfinity(length) &&
                          !float.IsNaN(time) && !float.IsInfinity(time);
@@ -108,22 +110,34 @@ internal sealed class OrbitDial : Graphic
                       Mathf.Abs(duration - length) <= 0.25f;
 
         var mode = Plugin.Settings.TimerMode;
+        var percentOnly = mode == "Percent";
         var second = Mathf.FloorToInt(mode == "Remaining" && validClock ? length - time : time);
         var total = validClock ? Mathf.FloorToInt(length) : 0;
         var percent = Mathf.FloorToInt(progress * 100);
-        if (second != _second || total != _duration || percent != _percent || mode != _timerMode)
+        if (mode != _timerMode || percent != _percent ||
+            (!percentOnly && (second != _second || total != _duration)))
         {
             _second = second;
             _duration = total;
             _percent = percent;
             _timerMode = mode;
-            _label.text = mode == "Percent"
-                ? $"<color=#55DAFF>{percent}%</color>"
-                : $"{(mode == "Remaining" ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
+            if (percentOnly)
+                _label.SetText("<color=#55DAFF>{0}%</color>", percent);
+            else
+                _label.text = $"{(mode == "Remaining" ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
         }
 
         var shadeRing = Plugin.Settings.GrayBelowPersonalBest && belowPersonalBest;
-        if (progress == _progress && aligned == _densityAligned && shadeRing == _belowPersonalBest) return;
+        var stateChanged = aligned != _densityAligned || shadeRing != _belowPersonalBest;
+        var progressChanged = progress != _progress;
+        if (!immediateMesh && !stateChanged && !progressChanged) return;
+
+        var now = Time.unscaledTimeAsDouble;
+        if (!immediateMesh && !stateChanged && _progress >= 0 && progress > 0 && progress < 1 &&
+            now < _nextMeshUpdate)
+            return;
+
+        _nextMeshUpdate = now + MeshUpdateInterval;
         _progress = progress;
         _densityAligned = aligned;
         _belowPersonalBest = shadeRing;
@@ -186,10 +200,13 @@ internal sealed class OrbitDial : Graphic
         if (_densityAligned && settings.ShowDeaths)
         {
             var size = 0.21f * Mathf.Clamp(settings.DeathMarkerSize, 100, 350) / 100f;
-            foreach (var death in _deaths)
+            for (var i = 0; i < _deaths.Count; i++)
             {
+                var death = _deaths[i];
                 var tint = death.Imported ? new Color32(255, 221, 74, 255) : new Color32(245, 71, 78, 255);
-                var center = Point(death.Position, radius + Mathf.Max(0.25f, size + 0.04f));
+                var markerRadius = radius + Mathf.Max(0.25f, size + 0.04f);
+                if (death.Imported && death.SharesSegment) markerRadius += 2 * size + 0.05f;
+                var center = Point(death.Position, markerRadius);
                 if (settings.DeathMarkerShape == "Crosses")
                     Cross(mesh, center, size, tint);
                 else

@@ -32,7 +32,9 @@ public sealed class OrbitSettingsFlow : FlowCoordinator
     protected override void DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
     {
         if (!firstActivation) return;
-        SetTitle("BeatOrbit");
+        var version = typeof(Plugin).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+        SetTitle(string.IsNullOrEmpty(version) ? "BeatOrbit" : $"BeatOrbit v{version}");
         showBackButton = true;
         var settings = BeatSaberUI.CreateViewController<OrbitSettingsView>();
         var preview = BeatSaberUI.CreateViewController<OrbitPreviewView>();
@@ -49,7 +51,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     private static readonly FieldInfo? SliderHandleGraphic =
         typeof(TextSlider).GetField("_handleGraphic", BindingFlags.Instance | BindingFlags.NonPublic);
     private GraphSources? _sources;
-    private GraphSources Sources => _sources ??= new GraphSources();
+    private GraphSources Sources => _sources ??= GraphSources.Shared;
 
     public override string ResourceName => "BeatOrbit.UI.OrbitSettings.bsml";
     public override string Content
@@ -258,7 +260,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         _dial.SetLabel(label);
-        _source = new GraphSources();
+        _source = GraphSources.Shared;
         Steady();
     }
 
@@ -287,8 +289,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
             _previewMetric = metric;
             _previewSegments = segments;
         }
-        _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120);
-        _dial.SetVerticesDirty();
+        _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120, immediateMesh: true);
     }
 
     [UIAction("steady")]

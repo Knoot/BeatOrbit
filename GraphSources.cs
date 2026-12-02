@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using IPA.Loader;
 
 namespace BeatOrbit;
 
@@ -13,8 +15,33 @@ internal sealed class GraphSources
     internal const string Pass = "Pass";
     internal const string Tech = "Tech";
 
-    internal BeatInsightSource Insight { get; } = new();
-    private BeatmapScannerSource Scanner { get; } = new();
+    private static GraphSources? _shared;
+    private readonly Assembly? _insightAssembly;
+    private readonly Assembly? _scannerAssembly;
+    internal BeatInsightSource Insight { get; }
+    private BeatmapScannerSource Scanner { get; }
+
+    // Called at menu/gameplay entry, after BSIPA has loaded the enabled plugins.
+    internal static GraphSources Shared
+    {
+        get
+        {
+            var insightAssembly = PluginManager.GetPluginFromId("BeatInsight")?.Assembly;
+            var scanner = PluginManager.GetPluginFromId("BeatmapScanner");
+            var scannerAssembly = scanner?.Assembly;
+            if (_shared == null || _shared._insightAssembly != insightAssembly || _shared._scannerAssembly != scannerAssembly)
+                _shared = new GraphSources(insightAssembly, scanner, scannerAssembly);
+            return _shared;
+        }
+    }
+
+    private GraphSources(Assembly? insightAssembly, PluginMetadata? scanner, Assembly? scannerAssembly)
+    {
+        _insightAssembly = insightAssembly;
+        _scannerAssembly = scannerAssembly;
+        Insight = new BeatInsightSource(insightAssembly);
+        Scanner = new BeatmapScannerSource(scanner, scannerAssembly);
+    }
 
     internal bool HasGraph => Insight.SupportsDensity || Scanner.IsAvailable;
     internal bool HasSegmentCount => Insight.SupportsSegmentCount || Scanner.IsAvailable;

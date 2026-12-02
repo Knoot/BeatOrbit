@@ -1,15 +1,16 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using IPA.Loader;
 
 namespace BeatOrbit;
 
 internal sealed class BeatInsightSource
 {
+    private static readonly ConcurrentDictionary<(Type Type, string Name), PropertyInfo?> Properties = new();
     private readonly MethodInfo? _mapAnalysis;
     private readonly MethodInfo? _density;
     private readonly MethodInfo? _segmentedDensity;
@@ -21,9 +22,8 @@ internal sealed class BeatInsightSource
     internal static int ConfiguredSegmentCount => Math.Max(30, Math.Min(360, Plugin.Settings.GraphSegments));
     internal int SegmentCount => SupportsSegmentCount ? ConfiguredSegmentCount : 90;
 
-    internal BeatInsightSource()
+    internal BeatInsightSource(Assembly? assembly)
     {
-        var assembly = PluginManager.GetPluginFromId("BeatInsight")?.Assembly;
         if (assembly == null) return;
 
         var analysis = assembly.GetType("BeatInsight.Mod.MapAnalysisApi");
@@ -123,7 +123,8 @@ internal sealed class BeatInsightSource
     }
 
     private static object? Read(object? source, string property) =>
-        source?.GetType().GetProperty(property)?.GetValue(source);
+        source == null ? null : Properties.GetOrAdd((source.GetType(), property),
+            static key => key.Type.GetProperty(key.Name))?.GetValue(source);
 
     private static IReadOnlyList<float> ReadDensity(object? timeline) =>
         Read(timeline, "Status")?.ToString() == "Available" &&
@@ -148,10 +149,12 @@ internal readonly struct OrbitDeathMarker
 {
     internal readonly float Position;
     internal readonly bool Imported;
+    internal readonly bool SharesSegment;
 
-    internal OrbitDeathMarker(float position, bool imported)
+    internal OrbitDeathMarker(float position, bool imported, bool sharesSegment = false)
     {
         Position = position;
         Imported = imported;
+        SharesSegment = sharesSegment;
     }
 }
