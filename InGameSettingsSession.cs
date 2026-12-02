@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using BGLib.Polyglot;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,6 +15,8 @@ internal sealed class InGameSettingsSession : IDisposable
         .GetField("_pauseMenuManager", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo? ContinueButtonField = typeof(PauseMenuManager)
         .GetField("_continueButton", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo? LevelBarField = typeof(PauseMenuManager)
+        .GetField("_levelBar", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo? PointerField = typeof(PauseMenuManager)
         .GetField("_vrPointer", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -45,25 +48,38 @@ internal sealed class InGameSettingsSession : IDisposable
             ?? Object.FindAnyObjectByType<PauseMenuManager>(FindObjectsInactive.Include);
         if (_menu == null || ContinueButtonField?.GetValue(_menu) is not Button template) return;
 
-        var parent = template.transform.parent;
-        var button = Object.Instantiate(template, parent, false);
+        var button = Object.Instantiate(template, template.transform.parent, false);
+        button.gameObject.SetActive(false);
         _button = button;
         button.name = "BeatOrbit Settings";
         button.onClick = new Button.ButtonClickedEvent();
         button.onClick.AddListener(ToggleVisibility);
         button.interactable = true;
-        button.transform.SetAsLastSibling();
-        if (parent.GetComponent<LayoutGroup>() == null && button.transform is RectTransform rect)
+        if (button.transform is RectTransform rect)
         {
-            var bottom = rect.anchoredPosition.y;
-            for (var i = 0; i < parent.childCount; i++)
-                if (parent.GetChild(i) is RectTransform sibling && sibling != rect && sibling.GetComponent<Button>() != null)
-                    bottom = Mathf.Min(bottom, sibling.anchoredPosition.y);
-            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, bottom - rect.rect.height - 2f);
+            var levelBar = (LevelBarField?.GetValue(_menu) as Component)?.transform as RectTransform;
+            var reference = levelBar ?? template.transform.parent as RectTransform;
+            if (reference != null && (levelBar?.parent ?? reference) is RectTransform host)
+            {
+                var size = rect.rect.size;
+                var corner = reference.TransformPoint(new Vector3(reference.rect.xMin, reference.rect.yMax));
+                rect.SetParent(host, true);
+                rect.anchorMin = rect.anchorMax = host.pivot;
+                rect.pivot = Vector2.zero;
+                rect.sizeDelta = size;
+                rect.localPosition = host.InverseTransformPoint(corner) + new Vector3(0, 2f);
+                (button.GetComponent<LayoutElement>() ?? button.gameObject.AddComponent<LayoutElement>()).ignoreLayout = true;
+            }
+        }
+        button.transform.SetAsLastSibling();
+        foreach (var localizer in button.GetComponentsInChildren<LocalizedTextMeshProUGUI>(true))
+        {
+            localizer.enabled = false;
+            Object.Destroy(localizer);
         }
         _buttonLabel = button.GetComponentInChildren<TMP_Text>(true);
-        button.gameObject.SetActive(true);
         UpdateButtonLabel();
+        button.gameObject.SetActive(true);
     }
 
     private void ToggleVisibility()
@@ -79,7 +95,7 @@ internal sealed class InGameSettingsSession : IDisposable
         if (_panel != null)
         {
             _panel.UsePausePointer(_pausePointer);
-            _panel.gameObject.SetActive(visible);
+            _panel.Container.SetActive(visible);
         }
         UpdateButtonLabel();
     }
@@ -120,8 +136,8 @@ internal sealed class InGameSettingsSession : IDisposable
         }
         if (_panel != null)
         {
-            _panel.gameObject.SetActive(false);
-            Object.Destroy(_panel.gameObject);
+            _panel.Container.SetActive(false);
+            Object.Destroy(_panel.Container);
         }
     }
 }

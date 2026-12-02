@@ -80,21 +80,34 @@ internal sealed class GraphSources
         }
     }
 
-    internal int SegmentsFor(string metric) => metric is Pass or Tech
-        ? BeatInsightSource.ConfiguredSegmentCount : Insight.SegmentCount;
+    internal bool SupportsResolution(string metric) => metric switch
+    {
+        Pass or Tech => Scanner.IsAvailable,
+        Density or AverageSps => Insight.SupportsSegmentCount,
+        _ => false
+    };
+
+    internal bool UsesAuto(string metric) =>
+        SupportsResolution(metric) && Plugin.Settings.GraphResolutionMode == "Auto";
+
+    internal int SegmentsFor(string metric) => UsesAuto(metric)
+        ? GraphResolution.SampleCount : SupportsResolution(metric) ? GraphResolution.ManualCount : 90;
 
     internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel? model, BeatmapKey key, float duration, CancellationToken token)
     {
         try
         {
             var metric = Selected;
+            var adaptive = UsesAuto(metric);
+            var segments = SegmentsFor(metric);
             var history = Insight.SupportsMapAnalysis && Plugin.Settings.ShowDeaths;
             var useInsightGraph = metric is Density or AverageSps;
             var insightTask = model != null && (useInsightGraph || history)
-                ? Insight.Analyze(model, key, useInsightGraph ? metric : None, token)
+                ? Insight.Analyze(model, key, useInsightGraph ? metric : None, useInsightGraph ? segments : 90,
+                    useInsightGraph && adaptive, token)
                 : Task.FromResult<OrbitAnalysis?>(null);
             var scannerTask = metric is Pass or Tech
-                ? Scanner.ReadAsync(key, duration, SegmentsFor(metric), metric == Tech, token)
+                ? Scanner.ReadAsync(key, duration, segments, metric == Tech, token)
                 : Task.FromResult(Array.Empty<float>());
 
             await Task.WhenAll(insightTask, scannerTask);
@@ -102,6 +115,8 @@ internal sealed class GraphSources
             var insight = await insightTask;
             if (metric is not (Pass or Tech)) return insight;
             var series = await scannerTask;
+            if (adaptive && series.Length == GraphResolution.SampleCount)
+                series = GraphResolution.Adapt(series, series, metric, duration);
             return new OrbitAnalysis(duration, series, insight?.Deaths ?? Array.Empty<OrbitDeathMarker>());
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
