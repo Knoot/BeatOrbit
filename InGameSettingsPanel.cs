@@ -7,7 +7,7 @@ using UnityEngine.XR;
 
 namespace BeatOrbit;
 
-internal sealed class AudioLinkDebugPanel : Graphic
+internal sealed class InGameSettingsPanel : Graphic
 {
     private const float Width = 32f;
     private const float Height = 52f;
@@ -24,7 +24,8 @@ internal sealed class AudioLinkDebugPanel : Graphic
     private static float BandX(int index) => -11.25f + 7.5f * index;
     */
     private static readonly Color32 Track = new(39, 49, 66, 255);
-    private Material? _ownedMaterial;
+    private bool _hasAudioControls;
+    private float SettingsOffset => _hasAudioControls ? 0f : 11f;
     private SaberManager? _sabers;
     private OrbitDial? _dial;
     private TMP_Text? _toggleLabel;
@@ -39,11 +40,8 @@ internal sealed class AudioLinkDebugPanel : Graphic
     private int _page;
     private int _selectedRow;
 
-    internal static GameObject? Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
+    internal static GameObject Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
     {
-        var shaderMaterial = AudioReactiveMaterial.CreateDebug();
-        if (shaderMaterial == null) return null;
-
         var panel = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform));
         panel.layer = layer;
         var rect = (RectTransform)panel.transform;
@@ -53,12 +51,12 @@ internal sealed class AudioLinkDebugPanel : Graphic
         rect.anchoredPosition = new Vector2(55f, 17f);
         rect.sizeDelta = new Vector2(Width, Height);
 
-        var graphic = panel.AddComponent<AudioLinkDebugPanel>();
-        graphic._ownedMaterial = shaderMaterial;
+        var graphic = panel.AddComponent<InGameSettingsPanel>();
+        graphic._hasAudioControls = dial.HasAudioMaterial;
         graphic._sabers = sabers;
         graphic._dial = dial;
         graphic._reloadGraph = reloadGraph;
-        graphic.material = shaderMaterial;
+        graphic.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
         graphic.raycastTarget = false;
         /*
         graphic.Label("BeatOrbit · AudioLink Debug", 0, 9.4f, 29, 1.65f);
@@ -67,14 +65,18 @@ internal sealed class AudioLinkDebugPanel : Graphic
         graphic.Label("45 Hz", -12.4f, -9.4f, 6, 1.05f);
         graphic.Label("10 kHz", 12.4f, -9.4f, 6, 1.05f);
         */
-        graphic._toggleLabel = graphic.Label("", 0, -13.25f, 30, 1.4f);
-        graphic._intensityLabel = graphic.Label("", 0, -16.3f, 30, 1.25f);
-        graphic._sliderThumb = graphic.Label("│", 0, -18.65f, 2f, 1.8f).rectTransform;
-        graphic.Label("PC: F7 toggle · F9 − · F10 +", 0, -21.1f, 30, 1.0f);
-        graphic._pageLabel = graphic.Label("", 0, -24.4f, 30, 1.35f);
+        if (graphic._hasAudioControls)
+        {
+            graphic._toggleLabel = graphic.Label("", 0, -13.25f, 30, 1.4f);
+            graphic._intensityLabel = graphic.Label("", 0, -16.3f, 30, 1.25f);
+            graphic._sliderThumb = graphic.Label("│", 0, -18.65f, 2f, 1.8f).rectTransform;
+            graphic.Label("PC: F7 toggle · F9 − · F10 +", 0, -21.1f, 30, 1.0f);
+        }
+        var offset = graphic.SettingsOffset;
+        graphic._pageLabel = graphic.Label("", 0, -24.4f + offset, 30, 1.35f);
         for (var i = 0; i < RowsPerPage; i++)
-            graphic._rows[i] = graphic.Label("", 0, FirstRowY - i * RowSpacing, 30, 1.18f);
-        graphic.Label("PgUp / PgDn page · arrow keys adjust", 0, -40.1f, 31, 1.0f);
+            graphic._rows[i] = graphic.Label("", 0, FirstRowY - i * RowSpacing + offset, 30, 1.18f);
+        graphic.Label("PgUp / PgDn page · arrow keys adjust", 0, -40.1f + offset, 31, 1.0f);
         graphic.AddSettings();
         graphic.RefreshControls();
         return panel;
@@ -104,13 +106,17 @@ internal sealed class AudioLinkDebugPanel : Graphic
         }
         */
 
-        Quad(mesh, -16, -41f, 16, -11.5f, new Color32(20, 25, 34, 245));
-        Quad(mesh, -14, -14.6f, 14, -11.95f, Track);
-        Quad(mesh, -14, -19.45f, 14, -17.85f, Track);
-        Quad(mesh, -14, -25.7f, 14, -23.1f, Track);
+        var offset = SettingsOffset;
+        Quad(mesh, -16, -41f + offset, 16, -11.5f, new Color32(20, 25, 34, 245));
+        if (_hasAudioControls)
+        {
+            Quad(mesh, -14, -14.6f, 14, -11.95f, Track);
+            Quad(mesh, -14, -19.45f, 14, -17.85f, Track);
+        }
+        Quad(mesh, -14, -25.7f + offset, 14, -23.1f + offset, Track);
         for (var i = 0; i < RowsPerPage; i++)
         {
-            var y = FirstRowY - i * RowSpacing;
+            var y = FirstRowY - i * RowSpacing + offset;
             Quad(mesh, -14, y - 1.3f, 14, y + 1.3f, Track);
         }
     }
@@ -124,9 +130,12 @@ internal sealed class AudioLinkDebugPanel : Graphic
         }
 
         if (!Application.isFocused) return;
-        if (Input.GetKeyDown(KeyCode.F7)) ToggleEffect();
-        if (Input.GetKeyDown(KeyCode.F9)) SetIntensity(Plugin.Settings.AudioIntensity - 5);
-        if (Input.GetKeyDown(KeyCode.F10)) SetIntensity(Plugin.Settings.AudioIntensity + 5);
+        if (_hasAudioControls)
+        {
+            if (Input.GetKeyDown(KeyCode.F7)) ToggleEffect();
+            if (Input.GetKeyDown(KeyCode.F9)) SetIntensity(Plugin.Settings.AudioIntensity - 5);
+            if (Input.GetKeyDown(KeyCode.F10)) SetIntensity(Plugin.Settings.AudioIntensity + 5);
+        }
         if (Input.GetKeyDown(KeyCode.PageUp)) MovePage(-1);
         if (Input.GetKeyDown(KeyCode.PageDown)) MovePage(1);
         if (Input.GetKeyDown(KeyCode.UpArrow)) MoveRow(-1);
@@ -164,15 +173,16 @@ internal sealed class AudioLinkDebugPanel : Graphic
         var hit = origin + distance * direction;
         if (Mathf.Abs(hit.x) > 14.5f) return;
 
-        if (clicked && hit.y is >= -14.6f and <= -11.95f)
+        var settingsY = hit.y - SettingsOffset;
+        if (_hasAudioControls && clicked && hit.y is >= -14.6f and <= -11.95f)
             ToggleEffect();
-        else if (hit.y is >= -20f and <= -17.3f)
+        else if (_hasAudioControls && hit.y is >= -20f and <= -17.3f)
             SetIntensity(5 * Mathf.RoundToInt(Mathf.InverseLerp(-14f, 14f, hit.x) * 40));
-        else if (clicked && hit.y is >= -25.7f and <= -23.1f)
+        else if (clicked && settingsY is >= -25.7f and <= -23.1f)
             MovePage(hit.x < 0 ? -1 : 1);
-        else if (clicked && hit.y is >= -38.7f and <= -26.2f)
+        else if (clicked && settingsY is >= -38.7f and <= -26.2f)
         {
-            var row = Mathf.RoundToInt((FirstRowY - hit.y) / RowSpacing);
+            var row = Mathf.RoundToInt((FirstRowY - settingsY) / RowSpacing);
             if (row < 0 || row >= RowsPerPage || _page * RowsPerPage + row >= _settings.Count) return;
             _selectedRow = row;
             ChangeSelected(hit.x < 0 ? -1 : 1);
@@ -197,10 +207,13 @@ internal sealed class AudioLinkDebugPanel : Graphic
 
     private void RefreshControls()
     {
-        var intensity = Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
-        _toggleLabel!.text = Plugin.Settings.AudioReactiveGraph ? "Audio reactive graph: On" : "Audio reactive graph: Off";
-        _intensityLabel!.SetText("Audio intensity: {0}%", intensity);
-        _sliderThumb!.anchoredPosition = new Vector2(Mathf.Lerp(-14f, 14f, intensity / 200f), -18.65f);
+        if (_hasAudioControls)
+        {
+            var intensity = Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
+            _toggleLabel!.text = Plugin.Settings.AudioReactiveGraph ? "Audio reactive graph: On" : "Audio reactive graph: Off";
+            _intensityLabel!.SetText("Audio intensity: {0}%", intensity);
+            _sliderThumb!.anchoredPosition = new Vector2(Mathf.Lerp(-14f, 14f, intensity / 200f), -18.65f);
+        }
         _pageLabel!.text = $"‹     Settings {_page + 1}/{PageCount}     ›";
         for (var i = 0; i < RowsPerPage; i++)
         {
@@ -305,17 +318,13 @@ internal sealed class AudioLinkDebugPanel : Graphic
     private static void Quad(VertexHelper mesh, float x0, float y0, float x1, float y1, Color32 tint, float signal = 0)
     {
         var index = mesh.currentVertCount;
-        mesh.AddVert(new Vector3(x0, y0, 0), tint, new Vector2(signal, 0));
-        mesh.AddVert(new Vector3(x0, y1, 0), tint, new Vector2(signal, 1));
-        mesh.AddVert(new Vector3(x1, y1, 0), tint, new Vector2(signal, 1));
-        mesh.AddVert(new Vector3(x1, y0, 0), tint, new Vector2(signal, 0));
+        var uv = new Vector2(0.5f, 0.5f);
+        mesh.AddVert(new Vector3(x0, y0, 0), tint, uv);
+        mesh.AddVert(new Vector3(x0, y1, 0), tint, uv);
+        mesh.AddVert(new Vector3(x1, y1, 0), tint, uv);
+        mesh.AddVert(new Vector3(x1, y0, 0), tint, uv);
         mesh.AddTriangle(index, index + 1, index + 2);
         mesh.AddTriangle(index + 2, index + 3, index);
     }
 
-    protected override void OnDestroy()
-    {
-        if (_ownedMaterial != null) Destroy(_ownedMaterial);
-        base.OnDestroy();
-    }
 }

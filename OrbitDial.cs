@@ -51,6 +51,7 @@ internal sealed class OrbitDial : Graphic
     private bool _belowPersonalBest;
     private IReadOnlyList<OrbitDeathMarker> _deaths = Array.Empty<OrbitDeathMarker>();
     internal Task<OrbitAnalysis?>? Analysis { get; set; }
+    internal bool HasAudioMaterial => _audioMaterial != null;
 
     internal void Initialize(AudioTimeSyncController clock, TMP_Text label, bool liveSpectrum)
     {

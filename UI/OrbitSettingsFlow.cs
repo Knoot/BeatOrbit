@@ -66,7 +66,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
                 "graph-appearance" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
-                "audio-reactivity" or "audio-intensity" or "in-game-settings" => !AudioReactiveMaterial.IsAvailable,
+                "audio-reactivity" or "audio-intensity" => !AudioReactiveMaterial.IsAvailable,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);

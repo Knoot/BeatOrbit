@@ -15,7 +15,7 @@ public sealed class OrbitCounter : BasicCustomCounter
     [InjectOptional] private ScoreController? _score = null;
     [InjectOptional] private SaberManager? _sabers = null;
     private GameObject? _root;
-    private GameObject? _audioDebug;
+    private GameObject? _settingsPanel;
     private CancellationTokenSource? _request;
 
     public override void CounterInit()
@@ -37,15 +37,15 @@ public sealed class OrbitCounter : BasicCustomCounter
         var source = GraphSources.Shared;
         dial.Initialize(_clock, text, source.Selected == GraphSources.None);
         ConfigurePersonalBest(dial);
-        if (Plugin.Settings.InGameSettings && AudioReactiveMaterial.IsAvailable)
+        if (Plugin.Settings.InGameSettings)
         {
             var canvas = CanvasUtility.GetCanvasFromID(-1);
-            if (canvas != null) _audioDebug = AudioLinkDebugPanel.Create(canvas, _root.layer, _sabers, dial,
+            if (canvas != null) _settingsPanel = InGameSettingsPanel.Create(canvas, _root.layer, _sabers, dial,
                 () => ReloadGraph(dial));
-            if (_audioDebug != null)
+            if (_settingsPanel != null)
                 Plugin.Log.Debug("Created BeatOrbit settings on the main HUD canvas.");
             else
-                Plugin.Log.Warn("In-game settings unavailable: main HUD canvas or shader missing.");
+                Plugin.Log.Warn("In-game settings unavailable: main HUD canvas missing.");
         }
 
         ReloadGraph(dial);
@@ -82,12 +82,12 @@ public sealed class OrbitCounter : BasicCustomCounter
         _request?.Cancel();
         _request?.Dispose();
         _request = null;
-        if (_audioDebug != null)
+        if (_settingsPanel != null)
         {
-            _audioDebug.SetActive(false);
-            UnityEngine.Object.Destroy(_audioDebug);
+            _settingsPanel.SetActive(false);
+            UnityEngine.Object.Destroy(_settingsPanel);
         }
-        _audioDebug = null;
+        _settingsPanel = null;
         if (_root != null)
         {
             _root.SetActive(false);
