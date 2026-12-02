@@ -3,6 +3,7 @@ Shader "BeatOrbit/AudioReactive"
     Properties
     {
         _AudioIntensity ("Audio intensity", Range(0, 2)) = 1
+        [HideInInspector] _OrbitCenterWS ("Orbit center", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -28,6 +29,7 @@ Shader "BeatOrbit/AudioReactive"
             // BSAudioLink publishes this as a global texture.
             Texture2D<float4> _AudioTexture;
             float _AudioIntensity;
+            float4 _OrbitCenterWS;
 
             struct Attributes
             {
@@ -63,7 +65,7 @@ Shader "BeatOrbit/AudioReactive"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_OUTPUT(Varyings, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                float4 position = input.position;
+                float3 position = mul(unity_ObjectToWorld, input.position).xyz;
                 float3 color = input.color.rgb;
                 output.meterFill = 1;
                 if (input.uv.x >= 3)
@@ -101,7 +103,9 @@ Shader "BeatOrbit/AudioReactive"
                         float amplitude = spectrum.g;
                         float pulse = 4 * amplitude / (1 + 4 * amplitude);
                         float displacement = clamp((pulse - 0.5) * 1.65 * _AudioIntensity, -0.72, 0.65);
-                        position.xy += normalize(position.xy) * input.uv.y * displacement;
+                        // The center and vertex are both in world space, even with Canvas batching.
+                        // The fraction converts the world radius to the displacement in local HUD units.
+                        position += (position - _OrbitCenterWS.xyz) * input.uv.y * displacement;
                         if (input.uv.x > 0)
                         {
                             float3 accent = float3(1, 0.55, 0.23);
@@ -110,7 +114,7 @@ Shader "BeatOrbit/AudioReactive"
                         }
                     }
                 }
-                output.position = UnityObjectToClipPos(position);
+                output.position = UnityWorldToClipPos(position);
                 output.color = float4(color, input.color.a);
                 return output;
             }

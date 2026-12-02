@@ -42,6 +42,8 @@ internal sealed class OrbitDial : Graphic
     private CurvedCanvasSettingsHelper? _previewCurvature;
     private float _previewRadius;
     private Material? _audioMaterial;
+    private static readonly int OrbitCenterId = Shader.PropertyToID("_OrbitCenterWS");
+    private Vector3? _audioCenter;
     private ScoreController? _score;
     private int _personalBest;
     private int _mapMaximum;
@@ -93,6 +95,16 @@ internal sealed class OrbitDial : Graphic
     private void Update()
     {
         if (_clock == null) return;
+        if (_audioMaterial != null)
+        {
+            var center = rectTransform.position;
+            if (!_audioCenter.HasValue || !_audioCenter.Value.Equals(center))
+            {
+                _audioMaterial.SetVector(OrbitCenterId, center);
+                _audioCenter = center;
+            }
+        }
+
         if (Analysis is { IsCompleted: true } analysis)
         {
             Analysis = null;
@@ -200,7 +212,8 @@ internal sealed class OrbitDial : Graphic
                     if (values[i] <= 0) continue;
                     var start = (i + gap) / values.Count;
                     var end = (i + 1 - gap) / values.Count;
-                    DrawDensity(mesh, progress, start, end, values[i], values[i], line: false);
+                    DrawDensity(mesh, progress, start, end, values[i], values[i], line: false,
+                        frequencyAngle: (start + end) * 0.5f);
                 }
             }
         }
@@ -232,7 +245,8 @@ internal sealed class OrbitDial : Graphic
     }
 
     private void DrawDensity(VertexHelper mesh, float progress, float start, float end,
-        float startDensity, float endDensity, bool line, float opacity = 1f, bool lightPassed = false)
+        float startDensity, float endDensity, bool line, float opacity = 1f, bool lightPassed = false,
+        float? frequencyAngle = null)
     {
         var split = Mathf.Clamp(progress, start, end);
         var middle = Mathf.Lerp(startDensity, endDensity, (split - start) / (end - start));
@@ -240,13 +254,14 @@ internal sealed class OrbitDial : Graphic
         var passed = WithOpacity(lightPassed ? AreaOutlinePassed : GraphPassed, opacity);
         DrawDensityBand(mesh, start, split, startDensity, middle, line,
             shade ? passed : DensityColor(startDensity, opacity),
-            shade ? passed : DensityColor(middle, opacity), reactive: !shade);
+            shade ? passed : DensityColor(middle, opacity), reactive: !shade, frequencyAngle);
         DrawDensityBand(mesh, split, end, middle, endDensity, line,
-            DensityColor(middle, opacity), DensityColor(endDensity, opacity), reactive: true);
+            DensityColor(middle, opacity), DensityColor(endDensity, opacity), reactive: true, frequencyAngle);
     }
 
     private void DrawDensityBand(VertexHelper mesh, float start, float end,
-        float startDensity, float endDensity, bool line, Color32 startColor, Color32 endColor, bool reactive)
+        float startDensity, float endDensity, bool line, Color32 startColor, Color32 endColor, bool reactive,
+        float? frequencyAngle)
     {
         if (end <= start) return;
         var settings = Plugin.Settings;
@@ -270,9 +285,9 @@ internal sealed class OrbitDial : Graphic
             var color = Color32.Lerp(startColor, endColor, fraction);
             var inner = Mathf.Min(edge, other);
             var outer = Mathf.Max(edge, other);
-            var spectrum = (reactive ? 1f : -1f) * (1f + angle);
-            AddVertex(mesh, Point(angle, inner), color, spectrum, (line ? edge : inner) - baseline);
-            AddVertex(mesh, Point(angle, outer), color, spectrum, (line ? edge : outer) - baseline);
+            var spectrum = (reactive ? 1f : -1f) * (1f + (frequencyAngle ?? angle));
+            AddVertex(mesh, Point(angle, inner), color, spectrum, ((line ? edge : inner) - baseline) / inner);
+            AddVertex(mesh, Point(angle, outer), color, spectrum, ((line ? edge : outer) - baseline) / outer);
             if (step == 0) continue;
             var previous = index + (step - 1) * 2;
             mesh.AddTriangle(previous, previous + 1, previous + 3);
@@ -294,14 +309,14 @@ internal sealed class OrbitDial : Graphic
         return color;
     }
 
-    private void AddVertex(VertexHelper mesh, Vector2 point, Color32 tint, float spectrum = 0f, float radialOffset = 0f)
+    private void AddVertex(VertexHelper mesh, Vector2 point, Color32 tint, float spectrum = 0f, float radialFraction = 0f)
     {
         var vertex = UIVertex.simpleVert;
         vertex.position = point;
         vertex.color = tint;
         vertex.uv0 = _audioMaterial == null
             ? new Vector2(0.5f, 0.5f)
-            : new Vector2(spectrum, radialOffset);
+            : new Vector2(spectrum, radialFraction);
         vertex.uv2 = new Vector2(_previewRadius, 0);
         mesh.AddVert(vertex);
     }
