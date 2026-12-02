@@ -4,6 +4,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using UnityEngine.SceneManagement;
+using VRUIControls;
 
 namespace BeatOrbit;
 
@@ -33,6 +35,8 @@ internal sealed class InGameSettingsPanel : Graphic
     private RectTransform? _sliderThumb;
     private bool _leftPressed;
     private bool _rightPressed;
+    private VRPointer? _pausePointer;
+    private bool _pausePressed;
     private Action? _reloadGraph;
     private readonly List<(string Name, Func<string> Value, Action<int> Change)> _settings = new();
     private readonly TMP_Text[] _rows = new TMP_Text[RowsPerPage];
@@ -40,16 +44,25 @@ internal sealed class InGameSettingsPanel : Graphic
     private int _page;
     private int _selectedRow;
 
-    internal static GameObject Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
+    internal static InGameSettingsPanel Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
     {
-        var panel = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform));
+        var panel = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform), typeof(Canvas));
         panel.layer = layer;
+        SceneManager.MoveGameObjectToScene(panel, canvas.gameObject.scene);
+        // The gameplay HUD can be hidden while paused. Keep the settings canvas outside its hierarchy.
+        var panelCanvas = panel.GetComponent<Canvas>();
+        panelCanvas.renderMode = RenderMode.WorldSpace;
+        panelCanvas.worldCamera = canvas.worldCamera;
+        panelCanvas.sortingLayerID = canvas.sortingLayerID;
+        panelCanvas.sortingOrder = canvas.sortingOrder + 1;
+        panelCanvas.additionalShaderChannels = canvas.additionalShaderChannels;
         var rect = (RectTransform)panel.transform;
-        rect.SetParent(canvas.transform, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, (Height - 11f) / Height);
-        rect.anchoredPosition = new Vector2(55f, 17f);
         rect.sizeDelta = new Vector2(Width, Height);
+        var hudRect = (RectTransform)canvas.transform;
+        var center = hudRect.rect.center + new Vector2(55f, 17f);
+        rect.SetPositionAndRotation(hudRect.TransformPoint(center), hudRect.rotation);
+        rect.localScale = hudRect.lossyScale;
 
         var graphic = panel.AddComponent<InGameSettingsPanel>();
         graphic._hasAudioControls = dial.HasAudioMaterial;
@@ -79,7 +92,13 @@ internal sealed class InGameSettingsPanel : Graphic
         graphic.Label("PgUp / PgDn page · arrow keys adjust", 0, -40.1f + offset, 31, 1.0f);
         graphic.AddSettings();
         graphic.RefreshControls();
-        return panel;
+        return graphic;
+    }
+
+    internal void UsePausePointer(VRPointer? pointer)
+    {
+        _pausePointer = pointer;
+        _pausePressed = pointer != null;
     }
 
     protected override void OnPopulateMesh(VertexHelper mesh)
@@ -123,7 +142,17 @@ internal sealed class InGameSettingsPanel : Graphic
 
     private void Update()
     {
-        if (_sabers != null)
+        if (_pausePointer != null && _pausePointer.isActiveAndEnabled)
+        {
+            var controller = _pausePointer.lastSelectedVrController;
+            if (controller != null && controller.viewAnchorTransform is { } anchor)
+            {
+                var pressed = controller.triggerValue >= (_pausePressed ? 0.45f : 0.7f);
+                if (pressed) ApplyPointer(new Ray(anchor.position, anchor.forward), !_pausePressed);
+                _pausePressed = pressed;
+            }
+        }
+        else if (_sabers != null)
         {
             ReadHand(XRNode.LeftHand, _sabers.leftSaber, ref _leftPressed);
             ReadHand(XRNode.RightHand, _sabers.rightSaber, ref _rightPressed);

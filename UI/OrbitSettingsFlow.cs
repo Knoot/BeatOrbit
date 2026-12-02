@@ -117,11 +117,11 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     [UIAction("format-audio-intensity")]
     private string FormatAudioIntensity(int value) => $"{value}%";
 
-    [UIValue("InGameSettings")]
-    public bool InGameSettings
+    [UIValue("InGameSettingsEnabled")]
+    public bool InGameSettingsEnabled
     {
-        get => Plugin.Settings.InGameSettings;
-        set => Plugin.Settings.InGameSettings = value;
+        get => Plugin.Settings.InGameSettingsEnabled;
+        set => Plugin.Settings.InGameSettingsEnabled = value;
     }
 
     [UIValue("ShowDeaths")]

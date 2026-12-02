@@ -27,7 +27,7 @@
                     integer-only="true" formatter="format-audio-intensity" apply-on-change="true" />
             </vertical>
             <!-- <toggle-setting id="audio-debug" text="AudioLink debug panel" value="AudioLinkDebug" apply-on-change="true" /> -->
-            <toggle-setting id="in-game-settings" text="In-game settings" value="InGameSettings" apply-on-change="true" />
+            <toggle-setting id="in-game-settings" text="In-game settings" value="InGameSettingsEnabled" apply-on-change="true" />
         </vertical>
     </tab>
 
