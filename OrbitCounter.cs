@@ -33,7 +33,8 @@ public sealed class OrbitCounter : BasicCustomCounter
         var dial = dialObject.AddComponent<OrbitDial>();
         dial.rectTransform.sizeDelta = new Vector2(29, 29);
         dial.raycastTarget = false;
-        dial.Initialize(_clock, text);
+        var source = GraphSources.Shared;
+        dial.Initialize(_clock, text, source.Selected == GraphSources.None);
         ConfigurePersonalBest(dial);
         if (Plugin.Settings.AudioLinkDebug && AudioReactiveMaterial.IsAvailable)
         {
@@ -45,7 +46,6 @@ public sealed class OrbitCounter : BasicCustomCounter
                 Plugin.Log.Warn("AudioLink Debug unavailable: main HUD canvas or shader missing.");
         }
 
-        var source = GraphSources.Shared;
         var model = _model ?? MenuModelCapture.Model;
 
         _request = new CancellationTokenSource();

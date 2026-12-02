@@ -59,6 +59,14 @@ Shader "BeatOrbit/AudioReactive"
                 return (SpectrumBin(center - 5) + 2 * SpectrumBin(center) + SpectrumBin(center + 5)) * 0.25;
             }
 
+            float SpectrumAmplitude(float fraction)
+            {
+                float bin = lerp(41, 228, saturate(fraction));
+                int first = (int)floor(bin);
+                float amplitude = lerp(SpectrumBin(first).g, SpectrumBin(first + 1).g, frac(bin));
+                return 4 * amplitude / (1 + 4 * amplitude);
+            }
+
             Varyings vert(Attributes input)
             {
                 Varyings output;
@@ -68,7 +76,16 @@ Shader "BeatOrbit/AudioReactive"
                 float3 position = mul(unity_ObjectToWorld, input.position).xyz;
                 float3 color = input.color.rgb;
                 output.meterFill = 1;
-                if (input.uv.x >= 3)
+                if (input.uv.x >= 7 && input.uv.x <= 8)
+                {
+                    uint width, height;
+                    _AudioTexture.GetDimensions(width, height);
+                    float fill = 0;
+                    if (width >= 128 && height >= 16)
+                        fill = saturate(SpectrumAmplitude(input.uv.x - 7) * _AudioIntensity);
+                    position += (position - _OrbitCenterWS.xyz) * input.uv.y * (fill - 1);
+                }
+                else if (input.uv.x >= 3)
                 {
                     uint width, height;
                     _AudioTexture.GetDimensions(width, height);
@@ -77,10 +94,7 @@ Shader "BeatOrbit/AudioReactive"
                     {
                         if (input.uv.x >= 16)
                         {
-                            float bin = lerp(41, 228, saturate(input.uv.x - 16));
-                            int first = (int)floor(bin);
-                            float amplitude = lerp(SpectrumBin(first).g, SpectrumBin(first + 1).g, frac(bin));
-                            fill = 4 * amplitude / (1 + 4 * amplitude);
+                            fill = SpectrumAmplitude(input.uv.x - 16);
                         }
                         else
                         {

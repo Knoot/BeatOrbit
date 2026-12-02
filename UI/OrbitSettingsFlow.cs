@@ -62,7 +62,8 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
             var layout = XDocument.Parse(base.Content);
             layout.Descendants().Where(element => (string?)element.Attribute("id") switch
             {
-                "graph-tab" or "graph-appearance" => !source.HasGraph,
+                "graph-tab" => !source.HasGraph,
+                "graph-appearance" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
                 "audio-reactivity" or "audio-intensity" or "audio-debug" => !AudioReactiveMaterial.IsAvailable,

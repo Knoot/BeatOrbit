@@ -42,6 +42,7 @@ internal sealed class OrbitDial : Graphic
     private CurvedCanvasSettingsHelper? _previewCurvature;
     private float _previewRadius;
     private Material? _audioMaterial;
+    private bool _liveSpectrum;
     private static readonly int OrbitCenterId = Shader.PropertyToID("_OrbitCenterWS");
     private Vector3? _audioCenter;
     private ScoreController? _score;
@@ -51,10 +52,11 @@ internal sealed class OrbitDial : Graphic
     private IReadOnlyList<OrbitDeathMarker> _deaths = Array.Empty<OrbitDeathMarker>();
     internal Task<OrbitAnalysis?>? Analysis { get; set; }
 
-    internal void Initialize(AudioTimeSyncController clock, TMP_Text label)
+    internal void Initialize(AudioTimeSyncController clock, TMP_Text label, bool liveSpectrum)
     {
         _clock = clock;
         _audioMaterial = AudioReactiveMaterial.Create();
+        _liveSpectrum = liveSpectrum && _audioMaterial != null;
         material = _audioMaterial ?? BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
         SetLabel(label);
         Update();
@@ -188,7 +190,19 @@ internal sealed class OrbitDial : Graphic
             Dot(mesh, Point(progress, radius - 0.275f), 0.275f, passedRingColor);
         }
 
-        if (_densityAligned && _density is { } values && _maximum > 0)
+        if (_liveSpectrum)
+        {
+            const int bars = 48;
+            for (var i = 0; i < bars; i++)
+            {
+                var frequency = (float)i / (bars - 1);
+                var tint = WithOpacity(Color32.Lerp(new Color32(54, 184, 232, 255),
+                    new Color32(255, 190, 32, 255), frequency), 1);
+                DrawDensityBand(mesh, (i + 0.16f) / bars, (i + 0.84f) / bars,
+                    1, 1, line: false, tint, tint, reactive: false, frequency, liveSpectrum: true);
+            }
+        }
+        else if (_densityAligned && _density is { } values && _maximum > 0)
         {
             var area = string.Equals(settings.GraphStyle, "Area", StringComparison.OrdinalIgnoreCase);
             var filled = string.Equals(settings.GraphStyle, "Filled", StringComparison.OrdinalIgnoreCase);
@@ -261,7 +275,7 @@ internal sealed class OrbitDial : Graphic
 
     private void DrawDensityBand(VertexHelper mesh, float start, float end,
         float startDensity, float endDensity, bool line, Color32 startColor, Color32 endColor, bool reactive,
-        float? frequencyAngle)
+        float? frequencyAngle, bool liveSpectrum = false)
     {
         if (end <= start) return;
         var settings = Plugin.Settings;
@@ -269,8 +283,9 @@ internal sealed class OrbitDial : Graphic
         var baseline = radius + (settings.Inward ? -1.05f : 0.6f);
         var height = Mathf.Clamp(settings.GraphHeight, 0.5f, 4f);
         var amplitude = settings.Inward ? -Mathf.Min(height, baseline - 3.5f) : height;
-        var from = baseline + amplitude * Mathf.Clamp01(startDensity / _maximum);
-        var to = baseline + amplitude * Mathf.Clamp01(endDensity / _maximum);
+        var maximum = liveSpectrum ? 1f : _maximum;
+        var from = baseline + amplitude * Mathf.Clamp01(startDensity / maximum);
+        var to = baseline + amplitude * Mathf.Clamp01(endDensity / maximum);
         var fromOther = line ? from - Mathf.Sign(amplitude) * 0.16f : baseline;
         var toOther = line ? to - Mathf.Sign(amplitude) * 0.16f : baseline;
 
@@ -285,7 +300,8 @@ internal sealed class OrbitDial : Graphic
             var color = Color32.Lerp(startColor, endColor, fraction);
             var inner = Mathf.Min(edge, other);
             var outer = Mathf.Max(edge, other);
-            var spectrum = (reactive ? 1f : -1f) * (1f + (frequencyAngle ?? angle));
+            var frequency = frequencyAngle ?? angle;
+            var spectrum = liveSpectrum ? 7f + frequency : (reactive ? 1f : -1f) * (1f + frequency);
             AddVertex(mesh, Point(angle, inner), color, spectrum, ((line ? edge : inner) - baseline) / inner);
             AddVertex(mesh, Point(angle, outer), color, spectrum, ((line ? edge : outer) - baseline) / outer);
             if (step == 0) continue;
