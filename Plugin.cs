@@ -67,6 +67,33 @@ public class OrbitConfig
     public virtual int AudioIntensity { get; set; } = 100;
     public virtual bool InGameSettingsEnabled { get; set; }
     public virtual bool InGameSettingsVisible { get; set; }
+    public virtual float TimerFontSize { get; set; } = 3f;
+    public virtual float RingThickness { get; set; } = 0.55f;
+    public virtual string TextColorMode { get; set; } = "Static";
+    public virtual string RingColorMode { get; set; } = "Personal Best";
+    public virtual string SpectrumPalette { get; set; } = "Standard";
+    public virtual string MapPalette { get; set; } = "Standard";
+    public virtual string TimerColor { get; set; } = "FFFFFF";
+    public virtual string DurationColor { get; set; } = "9CAFC8";
+    public virtual string PercentColor { get; set; } = "55DAFF";
+    public virtual string RingPassedColor { get; set; } = "55DAFF";
+    public virtual string RingFutureColor { get; set; } = "333B4B";
+    public virtual string BelowBestColor { get; set; } = "8A8F97";
+    public virtual string GraphPassedColor { get; set; } = "2D2D2D";
+    public virtual string PointerColor { get; set; } = "FFFFFF";
+    public virtual string OwnDeathColor { get; set; } = "F5474E";
+    public virtual string ImportedDeathColor { get; set; } = "FFDD4A";
+    public virtual string SpectrumStartColor { get; set; } = "36B8E8";
+    public virtual string SpectrumEndColor { get; set; } = "FFBE20";
+    public virtual string SSPlusColor { get; set; } = "8F48DB";
+    public virtual string SSColor { get; set; } = "59B0F4";
+    public virtual string SPlusColor { get; set; } = "F054B8";
+    public virtual string SColor { get; set; } = "F2D43D";
+    public virtual string AColor { get; set; } = "3CB371";
+    public virtual string BColor { get; set; } = "E58B3A";
+    public virtual string CColor { get; set; } = "C4C4C4";
+    public virtual string DColor { get; set; } = "707070";
+    public virtual string EColor { get; set; } = "FF0000";
 }
 
 internal sealed class MenuModelCapture

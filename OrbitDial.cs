@@ -11,10 +11,6 @@ namespace BeatOrbit;
 internal sealed class OrbitDial : Graphic
 {
     private const double MeshUpdateInterval = 1.0 / 30;
-    private static readonly Color32 RingPassed = new(85, 218, 255, 255);
-    private static readonly Color32 RingBelowPersonalBest = new(138, 143, 151, 255);
-    private static readonly Color32 RingFuture = new(51, 59, 75, 255);
-    private static readonly Color32 GraphPassed = new(45, 45, 45, 255);
     private static readonly Color32 AreaOutlinePassed = new(221, 221, 221, 255);
     // BeatInsight's density palette uses absolute values at 2.5 objects/s intervals.
     private static readonly Color32[] DensityColors =
@@ -26,6 +22,11 @@ internal sealed class OrbitDial : Graphic
         new(255, 0, 0, 255),
         new(255, 0, 255, 255),
         new(128, 0, 128, 255)
+    };
+    private static readonly Color32[] ContrastDensityColors =
+    {
+        new(103, 116, 139, 255), new(51, 216, 242, 255), new(113, 245, 134, 255),
+        new(255, 218, 68, 255), new(255, 135, 53, 255), new(245, 71, 133, 255), new(178, 113, 255, 255)
     };
     private AudioTimeSyncController _clock = null!;
     private TMP_Text _label = null!;
@@ -43,12 +44,27 @@ internal sealed class OrbitDial : Graphic
     private float _previewRadius;
     private Material? _audioMaterial;
     private bool _liveSpectrum;
+    private bool _previewSpectrum;
     private static readonly int OrbitCenterId = Shader.PropertyToID("_OrbitCenterWS");
     private Vector3? _audioCenter;
     private ScoreController? _score;
     private int _personalBest;
     private int _mapMaximum;
-    private bool _belowPersonalBest;
+    private int _accuracyGrade = -1;
+    private int _displayGrade = -2;
+    private bool _displayBelowBest;
+    private bool _appearanceDirty = true;
+    private Color32 _passedRingColor;
+    private Color32 _mainTextColor;
+    private Color32 _percentTextColor;
+    private string _durationHex = "";
+    private string _percentHex = "";
+    private string _textColorMode = "Static";
+    private string _ringColorMode = "Personal Best";
+    private bool _useBelowBestColor;
+    private float _ringThickness = 0.55f;
+    private readonly Color32[] _spectrumColors = new Color32[OrbitAppearance.SpectrumBars];
+    private Color32[] _mapColors = DensityColors;
     private IReadOnlyList<OrbitDeathMarker> _deaths = Array.Empty<OrbitDeathMarker>();
     internal Task<OrbitAnalysis?>? Analysis { get; set; }
     internal bool HasAudioMaterial => _audioMaterial != null;
@@ -60,10 +76,35 @@ internal sealed class OrbitDial : Graphic
         _liveSpectrum = liveSpectrum && _audioMaterial != null;
         material = _audioMaterial ?? BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
         SetLabel(label);
-        Update();
     }
 
-    internal void SetLabel(TMP_Text label) => _label = label;
+    internal void SetLabel(TMP_Text label)
+    {
+        _label = label;
+        RefreshAppearance();
+    }
+
+    internal void RefreshAppearance()
+    {
+        var settings = Plugin.Settings;
+        _label.fontSize = Mathf.Clamp(settings.TimerFontSize, 1.5f, 4.5f);
+        _ringThickness = Mathf.Clamp(settings.RingThickness, 0.2f, 1.2f);
+        _textColorMode = settings.TextColorMode;
+        _ringColorMode = settings.RingColorMode;
+        _useBelowBestColor = settings.GrayBelowPersonalBest;
+        for (var i = 0; i < _spectrumColors.Length; i++)
+            _spectrumColors[i] = OrbitAppearance.SpectrumColor(settings.SpectrumPalette, (float)i / (_spectrumColors.Length - 1));
+        _mapColors = settings.MapPalette == "High contrast" ? ContrastDensityColors : DensityColors;
+        _mainTextColor = OrbitAppearance.Get(OrbitColor.Timer);
+        _percentTextColor = OrbitAppearance.Get(OrbitColor.Percent);
+        _durationHex = ColorUtility.ToHtmlStringRGB(OrbitAppearance.Get(OrbitColor.Duration));
+        _percentHex = ColorUtility.ToHtmlStringRGB(_percentTextColor);
+        _appearanceDirty = true;
+        _timerMode = null;
+        if (_clock != null) Update();
+    }
+
+    internal void SetPreviewSpectrum(bool enabled) => _previewSpectrum = enabled;
 
     internal void ApplyAudioSettings()
     {
@@ -83,13 +124,27 @@ internal sealed class OrbitDial : Graphic
 
     protected override void OnDestroy()
     {
+        if (_score != null) _score.scoreDidChangeEvent -= OnScoreChanged;
         if (_audioMaterial != null) Destroy(_audioMaterial);
         base.OnDestroy();
     }
 
-    internal void TrackPersonalBest(ScoreController score, int personalBest, int mapMaximum)
+    internal void TrackScore(ScoreController score)
     {
         _score = score;
+        score.scoreDidChangeEvent += OnScoreChanged;
+        OnScoreChanged(0, 0);
+    }
+
+    private void OnScoreChanged(int score, int modifiedScore)
+    {
+        if (_score == null) return;
+        var possible = _score.immediateMaxPossibleMultipliedScore;
+        _accuracyGrade = possible > 0 ? OrbitAppearance.Grade((float)_score.multipliedScore / possible) : -1;
+    }
+
+    internal void TrackPersonalBest(int personalBest, int mapMaximum)
+    {
         _personalBest = personalBest;
         _mapMaximum = mapMaximum;
     }
@@ -134,12 +189,13 @@ internal sealed class OrbitDial : Graphic
 
         var playedMaximum = _score != null ? _score.immediateMaxPossibleMultipliedScore : 0;
         // The modified score is on the same scale as the saved personal best.
-        var belowBest = _score != null && !_score.invalidated && playedMaximum > 0 &&
-                        Math.Round((double)_score.modifiedScore * _mapMaximum / playedMaximum) < _personalBest;
-        SetTime(_clock.songTime, _clock.songLength, belowBest);
+        var validScore = _score != null && !_score.invalidated;
+        var belowBest = validScore && _personalBest > 0 && playedMaximum > 0 &&
+                        Math.Round((double)_score!.modifiedScore * _mapMaximum / playedMaximum) < _personalBest;
+        SetTime(_clock.songTime, _clock.songLength, belowBest, grade: validScore ? _accuracyGrade : -1);
     }
 
-    internal void SetTime(float time, float length, bool belowPersonalBest = false, bool immediateMesh = false)
+    internal void SetTime(float time, float length, bool belowPersonalBest = false, bool immediateMesh = false, int grade = -1)
     {
         var validClock = length > 0 && !float.IsInfinity(length) &&
                          !float.IsNaN(time) && !float.IsInfinity(time);
@@ -150,24 +206,42 @@ internal sealed class OrbitDial : Graphic
 
         var mode = Plugin.Settings.TimerMode;
         var percentOnly = mode == "Percent";
-        var second = Mathf.FloorToInt(mode == "Remaining" && validClock ? length - time : time);
+        var timeOnly = mode is "Elapsed only" or "Remaining only";
+        var remaining = mode is "Remaining" or "Remaining only";
+        var second = Mathf.FloorToInt(remaining && validClock ? length - time : time);
         var total = validClock ? Mathf.FloorToInt(length) : 0;
         var percent = Mathf.FloorToInt(progress * 100);
-        if (mode != _timerMode || percent != _percent ||
-            (!percentOnly && (second != _second || total != _duration)))
+        var modeChanged = mode != _timerMode;
+        var shade = _useBelowBestColor && belowPersonalBest;
+        var colorInputsChanged = _appearanceDirty || grade != _displayGrade || shade != _displayBelowBest;
+        var ringChanged = false;
+        if (colorInputsChanged || modeChanged)
+        {
+            var textColor = OrbitAppearance.Resolve(_textColorMode, percentOnly ? _percentTextColor : _mainTextColor, grade, shade);
+            if (_label.color != (Color)textColor) _label.color = textColor;
+            var ring = OrbitAppearance.Resolve(_ringColorMode, OrbitAppearance.Get(OrbitColor.RingPassed), grade, shade);
+            ringChanged = (Color)ring != (Color)_passedRingColor || _appearanceDirty;
+            _passedRingColor = ring;
+            _displayGrade = grade;
+            _displayBelowBest = shade;
+            _appearanceDirty = false;
+        }
+        if (modeChanged || (!timeOnly && percent != _percent) ||
+            (!percentOnly && (second != _second || (!timeOnly && total != _duration))))
         {
             _second = second;
             _duration = total;
             _percent = percent;
             _timerMode = mode;
             if (percentOnly)
-                _label.SetText("<color=#55DAFF>{0}%</color>", percent);
+                _label.SetText("{0}%", percent);
+            else if (timeOnly)
+                _label.text = $"{second / 60}:{second % 60:00}";
             else
-                _label.text = $"{(mode == "Remaining" ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#9CAFC8>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#55DAFF>{percent}%</color></size>";
+                _label.text = $"{(remaining ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#{_durationHex}>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#{_percentHex}>{percent}%</color></size>";
         }
 
-        var shadeRing = Plugin.Settings.GrayBelowPersonalBest && belowPersonalBest;
-        var stateChanged = aligned != _densityAligned || shadeRing != _belowPersonalBest;
+        var stateChanged = aligned != _densityAligned || ringChanged;
         var progressChanged = progress != _progress;
         if (!immediateMesh && !stateChanged && !progressChanged) return;
 
@@ -179,7 +253,6 @@ internal sealed class OrbitDial : Graphic
         _nextMeshUpdate = now + MeshUpdateInterval;
         _progress = progress;
         _densityAligned = aligned;
-        _belowPersonalBest = shadeRing;
         SetVerticesDirty();
     }
 
@@ -190,33 +263,38 @@ internal sealed class OrbitDial : Graphic
         var settings = Plugin.Settings;
         var radius = Mathf.Clamp(settings.Radius, 6f, 9.5f);
         var progress = Mathf.Clamp01(_progress);
-        var passedRingColor = _belowPersonalBest ? RingBelowPersonalBest : RingPassed;
+        var passedRingColor = _passedRingColor;
+        var futureColor = OrbitAppearance.Get(OrbitColor.RingFuture);
+        var ringInner = radius - _ringThickness;
+        var capRadius = _ringThickness * 0.5f;
         const int steps = 90;
         for (var i = 0; i < steps; i++)
         {
             var start = (float)i / steps;
             var end = (float)(i + 1) / steps;
             var split = Mathf.Clamp(progress, start, end);
-            Arc(mesh, start, split, radius - 0.55f, radius, passedRingColor);
-            Arc(mesh, split, end, radius - 0.55f, radius, RingFuture);
+            Arc(mesh, start, split, ringInner, radius, passedRingColor);
+            Arc(mesh, split, end, ringInner, radius, futureColor);
         }
 
         if (progress > 0 && progress < 1)
         {
-            Dot(mesh, Point(0, radius - 0.275f), 0.275f, passedRingColor);
-            Dot(mesh, Point(progress, radius - 0.275f), 0.275f, passedRingColor);
+            Dot(mesh, Point(0, radius - capRadius), capRadius, passedRingColor);
+            Dot(mesh, Point(progress, radius - capRadius), capRadius, passedRingColor);
         }
 
-        if (_liveSpectrum)
+        if (_liveSpectrum || _previewSpectrum)
         {
-            const int bars = 48;
+            const int bars = OrbitAppearance.SpectrumBars;
             for (var i = 0; i < bars; i++)
             {
                 var frequency = (float)i / (bars - 1);
-                var tint = WithOpacity(Color32.Lerp(new Color32(54, 184, 232, 255),
-                    new Color32(255, 190, 32, 255), frequency), 1);
+                var tint = WithOpacity(_spectrumColors[i], 1);
+                var height = _previewSpectrum && _density is { Count: >= bars }
+                    ? Mathf.Clamp01(_density[i] * settings.AudioIntensity / 100f)
+                    : 1f;
                 DrawDensityBand(mesh, (i + 0.16f) / bars, (i + 0.84f) / bars,
-                    1, 1, line: false, tint, tint, reactive: false, frequency, liveSpectrum: true);
+                    height, height, line: false, tint, tint, reactive: false, frequency, liveSpectrum: _liveSpectrum);
             }
         }
         else if (_densityAligned && _density is { } values && _maximum > 0)
@@ -255,7 +333,7 @@ internal sealed class OrbitDial : Graphic
             for (var i = 0; i < _deaths.Count; i++)
             {
                 var death = _deaths[i];
-                var tint = death.Imported ? new Color32(255, 221, 74, 255) : new Color32(245, 71, 78, 255);
+                var tint = OrbitAppearance.Get(death.Imported ? OrbitColor.ImportedDeath : OrbitColor.OwnDeath);
                 var markerRadius = radius + Mathf.Max(0.25f, size + 0.04f);
                 if (death.Imported && death.SharesSegment) markerRadius += 2 * size + 0.05f;
                 var center = Point(death.Position, markerRadius);
@@ -267,12 +345,13 @@ internal sealed class OrbitDial : Graphic
         }
 
         if (!settings.ShowPointer) return;
+        var pointerColor = OrbitAppearance.Get(OrbitColor.Pointer);
         for (var dash = 0; dash < 7; dash++)
         {
             var dashRadius = radius + 0.2f + dash * 0.55f;
-            Arc(mesh, progress - 0.0013f, progress + 0.0013f, dashRadius, dashRadius + 0.27f, Color.white);
+            Arc(mesh, progress - 0.0013f, progress + 0.0013f, dashRadius, dashRadius + 0.27f, pointerColor);
         }
-        Dot(mesh, Point(progress, radius + 1.45f), 0.23f, Color.white);
+        Dot(mesh, Point(progress, radius + 1.45f), 0.23f, pointerColor);
     }
 
     private void DrawDensity(VertexHelper mesh, float progress, float start, float end,
@@ -282,7 +361,7 @@ internal sealed class OrbitDial : Graphic
         var split = Mathf.Clamp(progress, start, end);
         var middle = Mathf.Lerp(startDensity, endDensity, (split - start) / (end - start));
         var shade = Plugin.Settings.ShadePassed;
-        var passed = WithOpacity(lightPassed ? AreaOutlinePassed : GraphPassed, opacity);
+        var passed = WithOpacity(lightPassed ? AreaOutlinePassed : OrbitAppearance.Get(OrbitColor.GraphPassed), opacity);
         DrawDensityBand(mesh, start, split, startDensity, middle, line,
             shade ? passed : DensityColor(startDensity, opacity),
             shade ? passed : DensityColor(middle, opacity), reactive: !shade, frequencyAngle);
@@ -297,10 +376,10 @@ internal sealed class OrbitDial : Graphic
         if (end <= start) return;
         var settings = Plugin.Settings;
         var radius = Mathf.Clamp(settings.Radius, 6f, 9.5f);
-        var baseline = radius + (settings.Inward ? -1.05f : 0.6f);
+        var baseline = radius + (settings.Inward ? -_ringThickness - 0.5f : 0.6f);
         var height = Mathf.Clamp(settings.GraphHeight, 0.5f, 4f);
         var amplitude = settings.Inward ? -Mathf.Min(height, baseline - 3.5f) : height;
-        var maximum = liveSpectrum ? 1f : _maximum;
+        var maximum = liveSpectrum || _previewSpectrum ? 1f : _maximum;
         var from = baseline + amplitude * Mathf.Clamp01(startDensity / maximum);
         var to = baseline + amplitude * Mathf.Clamp01(endDensity / maximum);
         var fromOther = line ? from - Mathf.Sign(amplitude) * 0.16f : baseline;
@@ -328,12 +407,12 @@ internal sealed class OrbitDial : Graphic
         }
     }
 
-    private static Color32 DensityColor(float density, float opacity)
+    private Color32 DensityColor(float density, float opacity)
     {
-        var limit = Plugin.Settings.HighlightPeaks ? DensityColors.Length - 1 : 3;
+        var limit = Plugin.Settings.HighlightPeaks ? _mapColors.Length - 1 : 3;
         var position = Mathf.Clamp(density / 2.5f, 0, limit);
-        var lower = Mathf.Min(Mathf.FloorToInt(position), DensityColors.Length - 2);
-        return WithOpacity(Color32.Lerp(DensityColors[lower], DensityColors[lower + 1], position - lower), opacity);
+        var lower = Mathf.Min(Mathf.FloorToInt(position), _mapColors.Length - 2);
+        return WithOpacity(Color32.Lerp(_mapColors[lower], _mapColors[lower + 1], position - lower), opacity);
     }
 
     private static Color32 WithOpacity(Color32 color, float opacity)

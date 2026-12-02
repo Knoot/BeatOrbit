@@ -18,6 +18,8 @@
     <tab tags="orbit-settings" tab-name="Appearance">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
             <slider-setting text="Ring radius" value="Radius" min="6" max="9.5" increment="0.1" apply-on-change="true" />
+            <slider-setting text="Font size" value="TimerFontSize" min="1.5" max="4.5" increment="0.1" apply-on-change="true" />
+            <slider-setting text="Ring thickness" value="RingThickness" min="0.2" max="1.2" increment="0.05" apply-on-change="true" />
             <vertical id="graph-appearance" spacing="0.5" child-expand-height="false" child-control-height="true">
                 <slider-setting text="Graph height" value="GraphHeight" min="0.5" max="4" increment="0.1" apply-on-change="true" />
                 <slider-setting text="Graph opacity" value="GraphOpacity" min="0" max="1" increment="0.05" apply-on-change="true" />
@@ -41,7 +43,20 @@
             </vertical>
             <toggle-setting text="Position marker" value="ShowPointer" apply-on-change="true" />
             <list-setting text="Timer mode" value="TimerMode" options="Timers" apply-on-change="true" />
-            <toggle-setting text="Gray timer below PB" value="GrayBelowPersonalBest" apply-on-change="true" />
+            <toggle-setting text="Use below-PB color" value="GrayBelowPersonalBest" apply-on-change="true" />
+        </vertical>
+    </tab>
+
+    <tab tags="orbit-settings" tab-name="Colors">
+        <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
+            <list-setting text="Text color mode" value="TextColorMode" options="ColorModes" apply-on-change="true" />
+            <list-setting text="Ring color mode" value="RingColorMode" options="ColorModes" apply-on-change="true" />
+            <list-setting text="Preview grade" value="PreviewGrade" options="PreviewGrades" apply-on-change="true" />
+            <list-setting id="map-palette" text="Map graph palette" value="MapPalette" options="MapPalettes" bind-value="true" apply-on-change="true" />
+            <list-setting id="spectrum-palette" text="Spectrum palette" value="SpectrumPalette" options="SpectrumPalettes" bind-value="true" apply-on-change="true" />
+            <list-setting text="Color to edit" value="ColorTarget" options="ColorTargets" apply-on-change="true" />
+            <color-setting text="Selected color" value="EditingColor" bind-value="true" on-change="preview-color" apply-on-change="true" />
+            <button text="Reset colors" on-click="reset-colors" />
         </vertical>
     </tab>
 </bg>

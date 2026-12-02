@@ -37,6 +37,7 @@ public sealed class OrbitCounter : BasicCustomCounter
         dial.raycastTarget = false;
         var source = GraphSources.Shared;
         dial.Initialize(_clock, text, source.Selected == GraphSources.None);
+        if (_score != null) dial.TrackScore(_score);
         ConfigurePersonalBest(dial);
         if (Plugin.Settings.InGameSettingsEnabled)
             _settingsSession = new InGameSettingsSession(_pause, () =>
@@ -73,7 +74,7 @@ public sealed class OrbitCounter : BasicCustomCounter
 
         var mapMaximum = ScoreModel.ComputeMaxMultipliedScoreForBeatmap(_setup.transformedBeatmapData);
         if (mapMaximum > 0)
-            dial.TrackPersonalBest(_score, record.highScore, mapMaximum);
+            dial.TrackPersonalBest(record.highScore, mapMaximum);
     }
 
     public override void CounterDestroy()

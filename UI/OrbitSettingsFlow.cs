@@ -52,6 +52,8 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         typeof(TextSlider).GetField("_handleGraphic", BindingFlags.Instance | BindingFlags.NonPublic);
     private GraphSources? _sources;
     private GraphSources Sources => _sources ??= GraphSources.Shared;
+    private OrbitColor _colorTarget;
+    private string _previewGrade = "No score";
 
     public override string ResourceName => "BeatOrbit.UI.OrbitSettings.bsml";
     public override string Content
@@ -67,6 +69,8 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
                 "audio-reactivity" or "audio-intensity" => !AudioReactiveMaterial.IsAvailable,
+                "map-palette" => !source.HasGraph,
+                "spectrum-palette" => !AudioReactiveMaterial.IsAvailable,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);
@@ -75,7 +79,14 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     internal OrbitPreviewView Preview { get; set; } = null!;
 
     [UIValue("Styles")] private readonly object[] Styles = { "Bars", "Line", "Area", "Filled" };
-    [UIValue("Timers")] private readonly object[] Timers = { "Elapsed", "Remaining", "Percent" };
+    [UIValue("Timers")] private object[] Timers => OrbitAppearance.TimerModes;
+    [UIValue("ColorModes")] private object[] ColorModes => OrbitAppearance.ColorModes;
+    [UIValue("SpectrumPalettes")] private object[] SpectrumPalettes => OrbitAppearance.SpectrumPalettes;
+    [UIValue("MapPalettes")] private object[] MapPalettes => OrbitAppearance.MapPalettes;
+    [UIValue("PreviewGrades")] private readonly object[] PreviewGrades = new object[] { "No score" }.Concat(OrbitAppearance.Grades).ToArray();
+    [UIValue("ColorTargets")] private object[] ColorTargets => Enumerable.Range(0, OrbitAppearance.ColorCount)
+        .Select(index => (OrbitColor)index).Where(color => OrbitAppearance.IsAvailable(color, Sources))
+        .Select(color => (object)OrbitAppearance.Name(color)).ToArray();
     [UIValue("Metrics")] private object[] Metrics => Sources.Options;
     [UIValue("MarkerShapes")] private readonly object[] MarkerShapes = { "Dots", "Crosses" };
 
@@ -104,14 +115,14 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     public bool AudioReactiveGraph
     {
         get => Plugin.Settings.AudioReactiveGraph;
-        set => Plugin.Settings.AudioReactiveGraph = value;
+        set { Plugin.Settings.AudioReactiveGraph = value; Preview.Refresh(); }
     }
 
     [UIValue("AudioIntensity")]
     public int AudioIntensity
     {
         get => Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
-        set => Plugin.Settings.AudioIntensity = value;
+        set { Plugin.Settings.AudioIntensity = value; Preview.Refresh(); }
     }
 
     [UIAction("format-audio-intensity")]
@@ -168,6 +179,100 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         get => Array.IndexOf(Timers, Plugin.Settings.TimerMode) >= 0 ? Plugin.Settings.TimerMode : "Elapsed";
         set { Plugin.Settings.TimerMode = value; Preview.Refresh(); }
     }
+
+    [UIValue("TimerFontSize")]
+    public float TimerFontSize
+    {
+        get => Mathf.Clamp(Plugin.Settings.TimerFontSize, 1.5f, 4.5f);
+        set { Plugin.Settings.TimerFontSize = value; Preview.Refresh(); }
+    }
+
+    [UIValue("RingThickness")]
+    public float RingThickness
+    {
+        get => Mathf.Clamp(Plugin.Settings.RingThickness, 0.2f, 1.2f);
+        set { Plugin.Settings.RingThickness = value; Preview.Refresh(); }
+    }
+
+    [UIValue("TextColorMode")]
+    public string TextColorMode
+    {
+        get => ValidChoice(Plugin.Settings.TextColorMode, OrbitAppearance.ColorModes, "Static");
+        set { Plugin.Settings.TextColorMode = value; Preview.Refresh(); }
+    }
+
+    [UIValue("RingColorMode")]
+    public string RingColorMode
+    {
+        get => ValidChoice(Plugin.Settings.RingColorMode, OrbitAppearance.ColorModes, "Personal Best");
+        set { Plugin.Settings.RingColorMode = value; Preview.Refresh(); }
+    }
+
+    [UIValue("PreviewGrade")]
+    public string PreviewGrade
+    {
+        get => _previewGrade;
+        set
+        {
+            _previewGrade = value;
+            Preview.Grade = Array.IndexOf(OrbitAppearance.Grades, value);
+            Preview.Refresh();
+        }
+    }
+
+    [UIValue("MapPalette")]
+    public string MapPalette
+    {
+        get => ValidChoice(Plugin.Settings.MapPalette, OrbitAppearance.MapPalettes, "Standard");
+        set { Plugin.Settings.MapPalette = value; Preview.Refresh(); }
+    }
+
+    [UIValue("SpectrumPalette")]
+    public string SpectrumPalette
+    {
+        get => ValidChoice(Plugin.Settings.SpectrumPalette, OrbitAppearance.SpectrumPalettes, "Standard");
+        set { Plugin.Settings.SpectrumPalette = value; Preview.Refresh(); }
+    }
+
+    [UIValue("ColorTarget")]
+    public string ColorTarget
+    {
+        get => OrbitAppearance.Name(_colorTarget);
+        set
+        {
+            for (var i = 0; i < OrbitAppearance.ColorCount; i++)
+            {
+                var color = (OrbitColor)i;
+                if (OrbitAppearance.Name(color) != value) continue;
+                _colorTarget = color;
+                NotifyPropertyChanged(nameof(EditingColor));
+                break;
+            }
+        }
+    }
+
+    [UIValue("EditingColor")]
+    public Color EditingColor
+    {
+        get => OrbitAppearance.Get(_colorTarget);
+        set { OrbitAppearance.Set(_colorTarget, value); Preview.Refresh(); }
+    }
+
+    [UIAction("preview-color")]
+    private void PreviewColor(Color value) => EditingColor = value;
+
+    [UIAction("reset-colors")]
+    private void ResetColors()
+    {
+        OrbitAppearance.Reset();
+        NotifyPropertyChanged(nameof(EditingColor));
+        NotifyPropertyChanged(nameof(MapPalette));
+        NotifyPropertyChanged(nameof(SpectrumPalette));
+        Preview.Refresh();
+    }
+
+    private static string ValidChoice(string value, string[] choices, string fallback) =>
+        Array.IndexOf(choices, value) >= 0 ? value : fallback;
 
     [UIValue("Radius")]
     public float Radius
@@ -235,6 +340,8 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     private GraphSources? _source;
     private int _previewSegments;
     private string? _previewMetric;
+    private bool _previewSpectrum;
+    internal int Grade { get; set; } = -1;
     private static readonly OrbitDeathMarker[] PreviewDeaths =
     {
         new(0.35f, false), new(0.68f, true), new(0.79f, false)
@@ -294,16 +401,18 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     {
         if (_dial == null || _source == null) return;
         var metric = _source.Selected;
-        var segments = _source.SegmentsFor(metric);
-        _densityPresets.gameObject.SetActive(metric != GraphSources.None);
-        if (_preset != null && (metric != _previewMetric || segments != _previewSegments))
+        var spectrum = metric == GraphSources.None && Plugin.Settings.AudioReactiveGraph &&
+                       Plugin.Settings.AudioIntensity > 0 && AudioReactiveMaterial.IsAvailable;
+        var segments = spectrum ? OrbitAppearance.SpectrumBars : _source.SegmentsFor(metric);
+        _densityPresets.gameObject.SetActive(metric != GraphSources.None || spectrum);
+        if (_preset != null && (metric != _previewMetric || segments != _previewSegments || spectrum != _previewSpectrum))
         {
-            var values = metric == GraphSources.None ? Array.Empty<float>() : new float[segments];
+            var values = metric == GraphSources.None && !spectrum ? Array.Empty<float>() : new float[segments];
             for (var i = 0; i < values.Length; i++)
             {
                 var coordinate = (i + 0.5f) * PresetScale / segments - 0.5f;
                 var sample = _preset(coordinate);
-                values[i] = metric switch
+                values[i] = spectrum ? Mathf.Clamp01(sample / 14f) : metric switch
                 {
                     GraphSources.AverageSps => sample * 0.65f,
                     GraphSources.Pass => sample * sample * 0.08f,
@@ -312,10 +421,13 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
                 };
             }
             _dial.SetDensity(values, Duration, _source.Insight.SupportsMapAnalysis ? PreviewDeaths : null);
+            _dial.SetPreviewSpectrum(spectrum);
+            _previewSpectrum = spectrum;
             _previewMetric = metric;
             _previewSegments = segments;
         }
-        _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120, immediateMesh: true);
+        _dial.RefreshAppearance();
+        _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120, immediateMesh: true, grade: Grade);
     }
 
     [UIAction("steady")]

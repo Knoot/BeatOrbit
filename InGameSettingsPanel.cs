@@ -272,7 +272,7 @@ internal sealed class InGameSettingsPanel : Graphic
     private void ChangeSelected(int step)
     {
         _settings[_page * RowsPerPage + _selectedRow].Change(step);
-        _dial?.SetVerticesDirty();
+        _dial?.RefreshAppearance();
         RefreshControls();
     }
 
@@ -296,6 +296,8 @@ internal sealed class InGameSettingsPanel : Graphic
         AddToggle("Gray passed", () => settings.ShadePassed, value => settings.ShadePassed = value);
         AddToggle("Highlight peaks", () => settings.HighlightPeaks, value => settings.HighlightPeaks = value);
         AddNumber("Ring radius", () => settings.Radius, value => settings.Radius = value, 6f, 9.5f, 0.1f);
+        AddNumber("Ring thickness", () => settings.RingThickness, value => settings.RingThickness = value, 0.2f, 1.2f, 0.05f);
+        AddNumber("Timer font size", () => settings.TimerFontSize, value => settings.TimerFontSize = value, 1.5f, 4.5f, 0.1f);
         AddNumber("Graph height", () => settings.GraphHeight, value => settings.GraphHeight = value, 0.5f, 4f, 0.1f);
         AddNumber("Graph opacity", () => settings.GraphOpacity, value => settings.GraphOpacity = value, 0f, 1f, 0.05f);
         AddToggle("Grow inward", () => settings.Inward, value => settings.Inward = value);
@@ -311,8 +313,40 @@ internal sealed class InGameSettingsPanel : Graphic
                 step => settings.DeathMarkerSize = Mathf.Clamp(settings.DeathMarkerSize + step * 10, 100, 350)));
         }
         AddToggle("Position marker", () => settings.ShowPointer, value => settings.ShowPointer = value);
-        AddChoice("Timer mode", () => settings.TimerMode, value => settings.TimerMode = value, "Elapsed", "Remaining", "Percent");
-        AddToggle("Gray below PB", () => settings.GrayBelowPersonalBest, value => settings.GrayBelowPersonalBest = value);
+        AddChoice("Timer mode", () => settings.TimerMode, value => settings.TimerMode = value, OrbitAppearance.TimerModes);
+        AddToggle("Use below-PB color", () => settings.GrayBelowPersonalBest, value => settings.GrayBelowPersonalBest = value);
+        AddChoice("Text color mode", () => settings.TextColorMode, value => settings.TextColorMode = value, OrbitAppearance.ColorModes);
+        AddChoice("Ring color mode", () => settings.RingColorMode, value => settings.RingColorMode = value, OrbitAppearance.ColorModes);
+        if (source.HasGraph)
+            AddChoice("Map palette", () => settings.MapPalette, value => settings.MapPalette = value, OrbitAppearance.MapPalettes);
+        if (AudioReactiveMaterial.IsAvailable)
+            AddChoice("Spectrum palette", () => settings.SpectrumPalette, value => settings.SpectrumPalette = value, OrbitAppearance.SpectrumPalettes);
+
+        var targets = new System.Collections.Generic.List<OrbitColor>();
+        for (var i = 0; i < OrbitAppearance.ColorCount; i++)
+        {
+            var slot = (OrbitColor)i;
+            if (OrbitAppearance.IsAvailable(slot, source))
+                targets.Add(slot);
+        }
+        var target = 0;
+        _settings.Add(("Color", () => OrbitAppearance.Name(targets[target]),
+            step => target = (target + step + targets.Count) % targets.Count));
+        AddColorChannel("Red", () => targets[target], 0);
+        AddColorChannel("Green", () => targets[target], 1);
+        AddColorChannel("Blue", () => targets[target], 2);
+        _settings.Add(("Reset colors", () => "Restore defaults", _ => OrbitAppearance.Reset()));
+    }
+
+    private void AddColorChannel(string name, Func<OrbitColor> selected, int channel)
+    {
+        _settings.Add((name, () => OrbitAppearance.Get(selected())[channel].ToString(), step =>
+        {
+            var slot = selected();
+            var color = OrbitAppearance.Get(slot);
+            color[channel] = (byte)Mathf.Clamp(color[channel] + step * 5, 0, 255);
+            OrbitAppearance.Set(slot, color);
+        }));
     }
 
     private void AddChoice(string name, Func<string> get, Action<string> set, params string[] values) =>
