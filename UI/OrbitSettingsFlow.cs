@@ -62,9 +62,11 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
             var layout = XDocument.Parse(base.Content);
             layout.Descendants().Where(element => (string?)element.Attribute("id") switch
             {
-                "graph-tab" or "graph-appearance" => !source.HasGraph,
+                "graph-tab" => !source.HasGraph,
+                "graph-appearance" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
+                "audio-reactivity" or "audio-intensity" => !AudioReactiveMaterial.IsAvailable,
                 _ => false
             }).Remove();
             return layout.ToString(SaveOptions.DisableFormatting);
@@ -96,6 +98,30 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     {
         get => Sources.Selected;
         set { Plugin.Settings.GraphMetric = value; Preview.Refresh(); }
+    }
+
+    [UIValue("AudioReactiveGraph")]
+    public bool AudioReactiveGraph
+    {
+        get => Plugin.Settings.AudioReactiveGraph;
+        set => Plugin.Settings.AudioReactiveGraph = value;
+    }
+
+    [UIValue("AudioIntensity")]
+    public int AudioIntensity
+    {
+        get => Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
+        set => Plugin.Settings.AudioIntensity = value;
+    }
+
+    [UIAction("format-audio-intensity")]
+    private string FormatAudioIntensity(int value) => $"{value}%";
+
+    [UIValue("InGameSettingsEnabled")]
+    public bool InGameSettingsEnabled
+    {
+        get => Plugin.Settings.InGameSettingsEnabled;
+        set => Plugin.Settings.InGameSettingsEnabled = value;
     }
 
     [UIValue("ShowDeaths")]

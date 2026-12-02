@@ -13,7 +13,10 @@ public sealed class OrbitCounter : BasicCustomCounter
     [InjectOptional] private BeatmapLevelsModel? _model = null;
     [InjectOptional] private PlayerDataModel? _playerData = null;
     [InjectOptional] private ScoreController? _score = null;
+    [InjectOptional] private SaberManager? _sabers = null;
+    [InjectOptional] private PauseController? _pause = null;
     private GameObject? _root;
+    private InGameSettingsSession? _settingsSession;
     private CancellationTokenSource? _request;
 
     public override void CounterInit()
@@ -32,19 +35,35 @@ public sealed class OrbitCounter : BasicCustomCounter
         var dial = dialObject.AddComponent<OrbitDial>();
         dial.rectTransform.sizeDelta = new Vector2(29, 29);
         dial.raycastTarget = false;
-        dial.Initialize(_clock, text);
-        ConfigurePersonalBest(dial);
-
         var source = GraphSources.Shared;
-        var model = _model ?? MenuModelCapture.Model;
+        dial.Initialize(_clock, text, source.Selected == GraphSources.None);
+        ConfigurePersonalBest(dial);
+        if (Plugin.Settings.InGameSettingsEnabled)
+            _settingsSession = new InGameSettingsSession(_pause, () =>
+            {
+                var canvas = CanvasUtility.GetCanvasFromID(-1);
+                return canvas != null
+                    ? InGameSettingsPanel.Create(canvas, _root.layer, _sabers, dial, () => ReloadGraph(dial))
+                    : null;
+            });
 
+        ReloadGraph(dial);
+    }
+
+    private void ReloadGraph(OrbitDial dial)
+    {
+        var source = GraphSources.Shared;
+        _request?.Cancel();
+        _request?.Dispose();
+        dial.ResetGraph(source.Selected == GraphSources.None);
         _request = new CancellationTokenSource();
-        dial.Analysis = source.Analyze(model, _setup.beatmapKey, _setup.beatmapLevel.songDuration, _request.Token);
+        dial.Analysis = source.Analyze(_model ?? MenuModelCapture.Model, _setup.beatmapKey,
+            _setup.beatmapLevel.songDuration, _request.Token);
     }
 
     private void ConfigurePersonalBest(OrbitDial dial)
     {
-        if (!Plugin.Settings.GrayBelowPersonalBest || _score == null ||
+        if (_score == null ||
             _setup.practiceSettings != null || _setup.transformedBeatmapData == null)
             return;
 
@@ -62,6 +81,8 @@ public sealed class OrbitCounter : BasicCustomCounter
         _request?.Cancel();
         _request?.Dispose();
         _request = null;
+        _settingsSession?.Dispose();
+        _settingsSession = null;
         if (_root != null)
         {
             _root.SetActive(false);
