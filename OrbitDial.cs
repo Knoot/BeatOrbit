@@ -10,6 +10,8 @@ namespace BeatOrbit;
 
 internal sealed class OrbitDial : Graphic
 {
+    internal const string RingBars = "Ring Bars";
+    internal static readonly string[] GraphStyles = { "Bars", RingBars, "Line", "Area", "Filled" };
     private const double MeshUpdateInterval = 1.0 / 30;
     private static readonly Color32 AreaOutlinePassed = new(221, 221, 221, 255);
     // BeatInsight's density palette uses absolute values at 2.5 objects/s intervals.
@@ -207,7 +209,8 @@ internal sealed class OrbitDial : Graphic
         var mode = Plugin.Settings.TimerMode;
         var percentOnly = mode == "Percent";
         var timeOnly = mode is "Elapsed only" or "Remaining only";
-        var remaining = mode is "Remaining" or "Remaining only";
+        var remaining = mode is "Remaining" or "Remaining only" or OrbitAppearance.RemainingWithoutPercent;
+        var showPercent = !timeOnly && mode != OrbitAppearance.RemainingWithoutPercent;
         var second = Mathf.FloorToInt(remaining && validClock ? length - time : time);
         var total = validClock ? Mathf.FloorToInt(length) : 0;
         var percent = Mathf.FloorToInt(progress * 100);
@@ -226,7 +229,7 @@ internal sealed class OrbitDial : Graphic
             _displayBelowBest = shade;
             _appearanceDirty = false;
         }
-        if (modeChanged || (!timeOnly && percent != _percent) ||
+        if (modeChanged || (showPercent && percent != _percent) ||
             (!percentOnly && (second != _second || (!timeOnly && total != _duration))))
         {
             _second = second;
@@ -237,6 +240,8 @@ internal sealed class OrbitDial : Graphic
                 _label.SetText("{0}%", percent);
             else if (timeOnly)
                 _label.text = $"{second / 60}:{second % 60:00}";
+            else if (!showPercent)
+                _label.text = $"−{second / 60}:{second % 60:00}\n<size=48%><color=#{_durationHex}>/ {total / 60}:{total % 60:00}</color></size>";
             else
                 _label.text = $"{(remaining ? "−" : "")}{second / 60}:{second % 60:00}\n<size=48%><color=#{_durationHex}>/ {total / 60}:{total % 60:00}</color></size>\n<size=53%><color=#{_percentHex}>{percent}%</color></size>";
         }
@@ -283,6 +288,7 @@ internal sealed class OrbitDial : Graphic
             Dot(mesh, Point(progress, radius - capRadius), capRadius, passedRingColor);
         }
 
+        var ringBars = settings.GraphStyle == RingBars;
         if (_liveSpectrum || _previewSpectrum)
         {
             const int bars = OrbitAppearance.SpectrumBars;
@@ -294,7 +300,8 @@ internal sealed class OrbitDial : Graphic
                     ? Mathf.Clamp01(_density[i] * settings.AudioIntensity / 100f)
                     : 1f;
                 DrawDensityBand(mesh, (i + 0.16f) / bars, (i + 0.84f) / bars,
-                    height, height, line: false, tint, tint, reactive: false, frequency, liveSpectrum: _liveSpectrum);
+                    height, height, line: false, tint, tint, reactive: false, frequency,
+                    liveSpectrum: _liveSpectrum, curvedSector: ringBars);
             }
         }
         else if (_densityAligned && _density is { } values && _maximum > 0)
@@ -315,14 +322,14 @@ internal sealed class OrbitDial : Graphic
             }
             else
             {
-                const float gap = 0.29f;
+                var gap = ringBars ? Mathf.Clamp(values.Count / 720f, 0.13f, 0.28f) : 0.29f;
                 for (var i = 0; i < values.Count; i++)
                 {
                     if (values[i] <= 0) continue;
                     var start = (i + gap) / values.Count;
                     var end = (i + 1 - gap) / values.Count;
                     DrawDensity(mesh, progress, start, end, values[i], values[i], line: false,
-                        frequencyAngle: (start + end) * 0.5f);
+                        frequencyAngle: (start + end) * 0.5f, curvedSector: ringBars);
                 }
             }
         }
@@ -356,7 +363,7 @@ internal sealed class OrbitDial : Graphic
 
     private void DrawDensity(VertexHelper mesh, float progress, float start, float end,
         float startDensity, float endDensity, bool line, float opacity = 1f, bool lightPassed = false,
-        float? frequencyAngle = null)
+        float? frequencyAngle = null, bool curvedSector = false)
     {
         var split = Mathf.Clamp(progress, start, end);
         var middle = Mathf.Lerp(startDensity, endDensity, (split - start) / (end - start));
@@ -364,14 +371,14 @@ internal sealed class OrbitDial : Graphic
         var passed = WithOpacity(lightPassed ? AreaOutlinePassed : OrbitAppearance.Get(OrbitColor.GraphPassed), opacity);
         DrawDensityBand(mesh, start, split, startDensity, middle, line,
             shade ? passed : DensityColor(startDensity, opacity),
-            shade ? passed : DensityColor(middle, opacity), reactive: !shade, frequencyAngle);
+            shade ? passed : DensityColor(middle, opacity), reactive: !shade, frequencyAngle, curvedSector: curvedSector);
         DrawDensityBand(mesh, split, end, middle, endDensity, line,
-            DensityColor(middle, opacity), DensityColor(endDensity, opacity), reactive: true, frequencyAngle);
+            DensityColor(middle, opacity), DensityColor(endDensity, opacity), reactive: true, frequencyAngle, curvedSector: curvedSector);
     }
 
     private void DrawDensityBand(VertexHelper mesh, float start, float end,
         float startDensity, float endDensity, bool line, Color32 startColor, Color32 endColor, bool reactive,
-        float? frequencyAngle, bool liveSpectrum = false)
+        float? frequencyAngle, bool liveSpectrum = false, bool curvedSector = false)
     {
         if (end <= start) return;
         var settings = Plugin.Settings;
@@ -385,7 +392,9 @@ internal sealed class OrbitDial : Graphic
         var fromOther = line ? from - Mathf.Sign(amplitude) * 0.16f : baseline;
         var toOther = line ? to - Mathf.Sign(amplitude) * 0.16f : baseline;
 
-        var resolution = Mathf.Max(1, Mathf.CeilToInt((end - start) * 90));
+        var resolution = curvedSector
+            ? Mathf.Max(2, Mathf.CeilToInt((end - start) * 360))
+            : Mathf.Max(1, Mathf.CeilToInt((end - start) * 90));
         var index = mesh.currentVertCount;
         for (var step = 0; step <= resolution; step++)
         {

@@ -30,7 +30,9 @@ internal enum OrbitColor
 internal static class OrbitAppearance
 {
     internal const int SpectrumBars = 48;
-    internal static readonly string[] TimerModes = { "Elapsed", "Remaining", "Percent", "Elapsed only", "Remaining only" };
+    internal const string RemainingWithoutPercent = "Remaining without percent";
+    internal static readonly string[] TimerModes =
+        { "Elapsed", "Remaining", RemainingWithoutPercent, "Percent", "Elapsed only", "Remaining only" };
     internal static readonly string[] ColorModes = { "Static", "Accuracy", "Personal Best", "Accuracy + PB" };
     internal static readonly string[] SpectrumPalettes = { "Standard", "Ocean", "Sunset", "Mono", "Custom" };
     internal static readonly string[] MapPalettes = { "Standard", "High contrast" };

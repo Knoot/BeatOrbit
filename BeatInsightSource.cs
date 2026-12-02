@@ -19,8 +19,6 @@ internal sealed class BeatInsightSource
     internal bool SupportsMapAnalysis => _mapAnalysis != null;
     internal bool SupportsSegmentCount => SupportsMapAnalysis || _segmentedDensity != null;
     internal bool SupportsDensity => SupportsSegmentCount || _density != null;
-    internal static int ConfiguredSegmentCount => Math.Max(30, Math.Min(360, Plugin.Settings.GraphSegments));
-    internal int SegmentCount => SupportsSegmentCount ? ConfiguredSegmentCount : 90;
 
     internal BeatInsightSource(Assembly? assembly)
     {
@@ -48,11 +46,11 @@ internal sealed class BeatInsightSource
         }
     }
 
-    internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel model, BeatmapKey key, string metric, CancellationToken token)
+    internal async Task<OrbitAnalysis?> Analyze(BeatmapLevelsModel model, BeatmapKey key, string metric,
+        int segmentCount, bool adaptive, CancellationToken token)
     {
         try
         {
-            var segmentCount = SegmentCount;
             if (_mapAnalysis != null)
             {
                 var swings = metric == GraphSources.AverageSps;
@@ -65,7 +63,8 @@ internal sealed class BeatInsightSource
                 var result = await Invoke(_mapAnalysis, new object[] { model, key, Enum.Parse(_metrics!, string.Join(", ", names)), segmentCount, token });
                 token.ThrowIfCancellationRequested();
                 var timeline = Read(result, "Timeline");
-                var density = ReadDensity(timeline);
+                var activity = ReadDensity(timeline);
+                var density = activity;
                 // BeatInsight reports active-window averages independently by hand.
                 // Their sum is a display estimate, not an exact combined window statistic.
                 if (swings && Read(result, "Average") is IEnumerable averages)
@@ -91,7 +90,10 @@ internal sealed class BeatInsightSource
                     }
                 }
 
-                return new OrbitAnalysis(Read(result, "DurationSeconds") as float?, density, markers);
+                var length = Read(result, "DurationSeconds") as float?;
+                if (adaptive && length is float secondsTotal && activity.Count == GraphResolution.SampleCount)
+                    density = GraphResolution.Adapt(density, activity, density == activity ? GraphSources.Density : metric, secondsTotal);
+                return new OrbitAnalysis(length, density, markers);
             }
 
             if (_segmentedDensity != null || _density != null)
@@ -100,8 +102,11 @@ internal sealed class BeatInsightSource
                     ? await Invoke(_segmentedDensity, new object[] { model, key, segmentCount, token })
                     : await Invoke(_density!, new object[] { model, key, token });
                 token.ThrowIfCancellationRequested();
-                return new OrbitAnalysis(Read(result, "DurationSeconds") as float?, ReadDensity(result),
-                    Array.Empty<OrbitDeathMarker>());
+                var length = Read(result, "DurationSeconds") as float?;
+                var density = ReadDensity(result);
+                if (adaptive && length is float secondsTotal && density.Count == GraphResolution.SampleCount)
+                    density = GraphResolution.Adapt(density, density, metric, secondsTotal);
+                return new OrbitAnalysis(length, density, Array.Empty<OrbitDeathMarker>());
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

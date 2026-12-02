@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using IPA.Loader;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -43,33 +44,68 @@ internal sealed class InGameSettingsPanel : Graphic
     private TMP_Text? _pageLabel;
     private int _page;
     private int _selectedRow;
+    private bool _desktopReplay;
+    internal GameObject Container { get; private set; } = null!;
 
     internal static InGameSettingsPanel Create(Canvas canvas, int layer, SaberManager? sabers, OrbitDial dial, Action reloadGraph)
     {
-        var panel = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform), typeof(Canvas));
-        panel.layer = layer;
-        SceneManager.MoveGameObjectToScene(panel, canvas.gameObject.scene);
-        // The gameplay HUD can be hidden while paused. Keep the settings canvas outside its hierarchy.
-        var panelCanvas = panel.GetComponent<Canvas>();
-        panelCanvas.renderMode = RenderMode.WorldSpace;
-        panelCanvas.worldCamera = canvas.worldCamera;
-        panelCanvas.sortingLayerID = canvas.sortingLayerID;
-        panelCanvas.sortingOrder = canvas.sortingOrder + 1;
-        panelCanvas.additionalShaderChannels = canvas.additionalShaderChannels;
+        var screenType = PluginManager.GetPluginFromId("BeatLeader")?.Assembly?
+            .GetType("BeatLeader.UI.Replayer.Desktop.ReplayerDesktopScreenSystem");
+        var desktopReplay = screenType != null &&
+            UnityEngine.Object.FindAnyObjectByType(screenType, FindObjectsInactive.Include) != null;
+        var container = new GameObject("BeatOrbit In-Game Settings", typeof(RectTransform), typeof(Canvas));
+        container.layer = desktopReplay ? 5 : layer;
+        SceneManager.MoveGameObjectToScene(container, canvas.gameObject.scene);
+        var panelCanvas = container.GetComponent<Canvas>();
+        var panel = container;
+        if (desktopReplay)
+        {
+            panelCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            panelCanvas.sortingOrder = 1001;
+            var scaler = container.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            panel = new GameObject("Panel", typeof(RectTransform));
+            panel.layer = container.layer;
+            panel.transform.SetParent(container.transform, false);
+        }
+        else
+        {
+            // The gameplay HUD can be hidden while paused.
+            panelCanvas.renderMode = RenderMode.WorldSpace;
+            panelCanvas.worldCamera = canvas.worldCamera;
+            panelCanvas.sortingLayerID = canvas.sortingLayerID;
+            panelCanvas.sortingOrder = canvas.sortingOrder + 1;
+            panelCanvas.additionalShaderChannels = canvas.additionalShaderChannels;
+        }
         var rect = (RectTransform)panel.transform;
         rect.pivot = new Vector2(0.5f, (Height - 11f) / Height);
         rect.sizeDelta = new Vector2(Width, Height);
-        var hudRect = (RectTransform)canvas.transform;
-        var center = hudRect.rect.center + new Vector2(55f, 17f);
-        rect.SetPositionAndRotation(hudRect.TransformPoint(center), hudRect.rotation);
-        rect.localScale = hudRect.lossyScale;
+        if (desktopReplay)
+        {
+            const float scale = 10f;
+            const float margin = 16f;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.localScale = Vector3.one * scale;
+            rect.anchoredPosition = new Vector2(-Width * scale / 2 - margin, 11.5f * scale - margin);
+        }
+        else
+        {
+            var hudRect = (RectTransform)canvas.transform;
+            var center = hudRect.rect.center + new Vector2(55f, 17f);
+            rect.SetPositionAndRotation(hudRect.TransformPoint(center), hudRect.rotation);
+            rect.localScale = hudRect.lossyScale;
+        }
 
         var graphic = panel.AddComponent<InGameSettingsPanel>();
+        graphic.Container = container;
+        graphic._desktopReplay = desktopReplay;
         graphic._hasAudioControls = dial.HasAudioMaterial;
-        graphic._sabers = sabers;
+        graphic._sabers = desktopReplay ? null : sabers;
         graphic._dial = dial;
         graphic._reloadGraph = reloadGraph;
-        graphic.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
+        if (!desktopReplay) graphic.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
         graphic.raycastTarget = false;
         /*
         graphic.Label("BeatOrbit · AudioLink Debug", 0, 9.4f, 29, 1.65f);
@@ -97,7 +133,7 @@ internal sealed class InGameSettingsPanel : Graphic
 
     internal void UsePausePointer(VRPointer? pointer)
     {
-        _pausePointer = pointer;
+        _pausePointer = _desktopReplay ? null : pointer;
         _pausePressed = pointer != null;
     }
 
@@ -171,12 +207,20 @@ internal sealed class InGameSettingsPanel : Graphic
         if (Input.GetKeyDown(KeyCode.DownArrow)) MoveRow(1);
         if (Input.GetKeyDown(KeyCode.LeftArrow)) ChangeSelected(-1);
         if (Input.GetKeyDown(KeyCode.RightArrow)) ChangeSelected(1);
-        if (Input.GetMouseButton(0) && Camera.main is { } camera)
+        if (!Input.GetMouseButton(0)) return;
+        var clicked = Input.GetMouseButtonDown(0);
+        if (_desktopReplay)
+        {
+            if (Cursor.lockState != CursorLockMode.Locked &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, Input.mousePosition, null, out var hit))
+                ApplyPointerHit(hit, clicked);
+        }
+        else if (Camera.main is { } camera)
         {
             var ray = Cursor.lockState == CursorLockMode.Locked
                 ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f))
                 : camera.ScreenPointToRay(Input.mousePosition);
-            ApplyPointer(ray, Input.GetMouseButtonDown(0));
+            ApplyPointer(ray, clicked);
         }
     }
 
@@ -199,7 +243,11 @@ internal sealed class InGameSettingsPanel : Graphic
         if (Mathf.Abs(direction.z) < 0.0001f) return;
         var distance = -origin.z / direction.z;
         if (distance < 0) return;
-        var hit = origin + distance * direction;
+        ApplyPointerHit(origin + distance * direction, clicked);
+    }
+
+    private void ApplyPointerHit(Vector2 hit, bool clicked)
+    {
         if (Mathf.Abs(hit.x) > 14.5f) return;
 
         var settingsY = hit.y - SettingsOffset;
@@ -280,17 +328,20 @@ internal sealed class InGameSettingsPanel : Graphic
     {
         var settings = Plugin.Settings;
         var source = GraphSources.Shared;
-        AddChoice("Style", () => settings.GraphStyle, value => settings.GraphStyle = value, "Bars", "Line", "Area", "Filled");
+        AddChoice("Style", () => settings.GraphStyle, value => settings.GraphStyle = value, OrbitDial.GraphStyles);
         if (source.HasGraph)
             AddChoice("Source", () => source.Selected, value => { settings.GraphMetric = value; _reloadGraph?.Invoke(); },
                 Array.ConvertAll(source.Options, item => (string)item));
         if (source.HasSegmentCount)
-            _settings.Add(("Segments", () => settings.GraphSegments.ToString(),
+            _settings.Add(("Resolution", () => !source.SupportsResolution(source.Selected) ? "Unavailable"
+                    : source.UsesAuto(source.Selected) ? "Auto" : GraphResolution.ManualCount.ToString(),
                 step =>
                 {
-                    var count = Mathf.Clamp(settings.GraphSegments + step * 30, 30, 360);
-                    if (count == settings.GraphSegments) return;
-                    settings.GraphSegments = count;
+                    if (!source.SupportsResolution(source.Selected)) return;
+                    var mode = source.UsesAuto(source.Selected) ? 0 : (GraphResolution.ManualCount + 15) / 30;
+                    mode = (mode + step + 13) % 13;
+                    settings.GraphResolutionMode = mode == 0 ? "Auto" : "Manual";
+                    if (mode != 0) settings.GraphSegments = mode * 30;
                     _reloadGraph?.Invoke();
                 }));
         AddToggle("Gray passed", () => settings.ShadePassed, value => settings.ShadePassed = value);

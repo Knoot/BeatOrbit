@@ -64,7 +64,8 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
             var layout = XDocument.Parse(base.Content);
             layout.Descendants().Where(element => (string?)element.Attribute("id") switch
             {
-                "graph-tab" => !source.HasGraph,
+                "graph-tab" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
+                "map-graph-source" or "map-graph-shade" or "map-graph-peaks" => !source.HasGraph,
                 "graph-appearance" => !source.HasGraph && !AudioReactiveMaterial.IsAvailable,
                 "death-markers" => !source.Insight.SupportsMapAnalysis,
                 "graph-segments" => !source.HasSegmentCount,
@@ -78,7 +79,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     }
     internal OrbitPreviewView Preview { get; set; } = null!;
 
-    [UIValue("Styles")] private readonly object[] Styles = { "Bars", "Line", "Area", "Filled" };
+    [UIValue("Styles")] private readonly object[] Styles = OrbitDial.GraphStyles;
     [UIValue("Timers")] private object[] Timers => OrbitAppearance.TimerModes;
     [UIValue("ColorModes")] private object[] ColorModes => OrbitAppearance.ColorModes;
     [UIValue("SpectrumPalettes")] private object[] SpectrumPalettes => OrbitAppearance.SpectrumPalettes;
@@ -88,10 +89,24 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         .Select(index => (OrbitColor)index).Where(color => OrbitAppearance.IsAvailable(color, Sources))
         .Select(color => (object)OrbitAppearance.Name(color)).ToArray();
     [UIValue("Metrics")] private object[] Metrics => Sources.Options;
+    [UIValue("ResolutionModes")] private readonly object[] ResolutionModes = { "Manual", "Auto" };
+    [UIComponent("resolution-mode")] private ListSetting? _resolutionMode = null;
+    [UIComponent("manual-segments")] private SliderSetting? _manualSegments = null;
     [UIValue("MarkerShapes")] private readonly object[] MarkerShapes = { "Dots", "Crosses" };
 
     [UIAction("#post-parse")]
-    private void ConfigureSettingsLayout() => CompactSliderHandles(this);
+    private void ConfigureSettingsLayout()
+    {
+        CompactSliderHandles(this);
+        RefreshResolutionControls();
+    }
+
+    private void RefreshResolutionControls()
+    {
+        var available = Sources.SupportsResolution(Sources.Selected);
+        if (_resolutionMode != null) _resolutionMode.gameObject.SetActive(available);
+        if (_manualSegments != null) _manualSegments.gameObject.SetActive(available && ResolutionMode == "Manual");
+    }
 
     internal static void CompactSliderHandles(Component view)
     {
@@ -108,7 +123,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     public string GraphMetric
     {
         get => Sources.Selected;
-        set { Plugin.Settings.GraphMetric = value; Preview.Refresh(); }
+        set { Plugin.Settings.GraphMetric = value; RefreshResolutionControls(); Preview.Refresh(); }
     }
 
     [UIValue("AudioReactiveGraph")]
@@ -295,6 +310,13 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
         set { Plugin.Settings.GraphOpacity = value; Preview.Refresh(); }
     }
 
+    [UIValue("ResolutionMode")]
+    public string ResolutionMode
+    {
+        get => Plugin.Settings.GraphResolutionMode == "Auto" ? "Auto" : "Manual";
+        set { Plugin.Settings.GraphResolutionMode = value; RefreshResolutionControls(); Preview.Refresh(); }
+    }
+
     [UIValue("GraphSegments")]
     public int GraphSegments
     {
@@ -341,6 +363,7 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
     private int _previewSegments;
     private string? _previewMetric;
     private bool _previewSpectrum;
+    private bool _previewAdaptive;
     internal int Grade { get; set; } = -1;
     private static readonly OrbitDeathMarker[] PreviewDeaths =
     {
@@ -403,15 +426,19 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
         var metric = _source.Selected;
         var spectrum = metric == GraphSources.None && Plugin.Settings.AudioReactiveGraph &&
                        Plugin.Settings.AudioIntensity > 0 && AudioReactiveMaterial.IsAvailable;
+        var adaptive = _source.UsesAuto(metric);
         var segments = spectrum ? OrbitAppearance.SpectrumBars : _source.SegmentsFor(metric);
         _densityPresets.gameObject.SetActive(metric != GraphSources.None || spectrum);
-        if (_preset != null && (metric != _previewMetric || segments != _previewSegments || spectrum != _previewSpectrum))
+        if (_preset != null && (metric != _previewMetric || segments != _previewSegments ||
+                                spectrum != _previewSpectrum || adaptive != _previewAdaptive))
         {
             var values = metric == GraphSources.None && !spectrum ? Array.Empty<float>() : new float[segments];
+            var activity = adaptive && metric == GraphSources.AverageSps ? new float[segments] : values;
             for (var i = 0; i < values.Length; i++)
             {
                 var coordinate = (i + 0.5f) * PresetScale / segments - 0.5f;
                 var sample = _preset(coordinate);
+                activity[i] = sample;
                 values[i] = spectrum ? Mathf.Clamp01(sample / 14f) : metric switch
                 {
                     GraphSources.AverageSps => sample * 0.65f,
@@ -420,11 +447,13 @@ public sealed class OrbitPreviewView : BSMLResourceViewController
                     _ => sample
                 };
             }
+            if (adaptive) values = GraphResolution.Adapt(values, activity, metric, Duration);
             _dial.SetDensity(values, Duration, _source.Insight.SupportsMapAnalysis ? PreviewDeaths : null);
             _dial.SetPreviewSpectrum(spectrum);
             _previewSpectrum = spectrum;
             _previewMetric = metric;
             _previewSegments = segments;
+            _previewAdaptive = adaptive;
         }
         _dial.RefreshAppearance();
         _dial.SetTime(_time, Duration, belowPersonalBest: _time >= 20 && _time < 120, immediateMesh: true, grade: Grade);
