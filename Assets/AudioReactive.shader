@@ -98,14 +98,12 @@ Shader "BeatOrbit/AudioReactive"
                         int first = (int)floor(band);
                         float blend = smoothstep(0, 1, frac(band));
                         float3 spectrum = lerp(SpectrumBand(first), SpectrumBand(min(first + 1, 15)), blend);
-                        // Red is the instantaneous magnitude; blue is its filtered history.
-                        // The floor avoids amplifying tiny fluctuations near silence.
-                        float change = (spectrum.r - spectrum.b) / (max(spectrum.r, spectrum.b) + 0.06);
-                        float displacement = clamp(change * 1.65 * _AudioIntensity, -0.72, 0.65);
+                        float amplitude = spectrum.g;
+                        float pulse = 4 * amplitude / (1 + 4 * amplitude);
+                        float displacement = clamp((pulse - 0.5) * 1.65 * _AudioIntensity, -0.72, 0.65);
                         position.xy += normalize(position.xy) * input.uv.y * displacement;
                         if (input.uv.x > 0)
                         {
-                            float pulse = 4 * spectrum.g / (1 + 4 * spectrum.g);
                             float3 accent = float3(1, 0.55, 0.23);
                             color = lerp(color, accent, pulse * 0.12 * _AudioIntensity)
                                 * lerp(1, lerp(0.36, 0.86, pulse), saturate(_AudioIntensity));
