@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a bug or unexpected behavior
+title: "[Bug] "
+labels: ["bug"]
+
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the problem.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game_version
+    attributes:
+      label: Beat Saber version
+      options:
+        - "1.44.1"
+        - "1.40.8"
+        - "Other"
+    validations:
+      required: true
+
+  - type: input
+    id: custom_game_version
+    attributes:
+      label: Other Beat Saber version
+      description: Fill in only if you selected "Other".
+      placeholder: "1.XX.X"
+    validations:
+      required: false
+
+  - type: input
+    id: mod_version
+    attributes:
+      label: Mod version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Logs and screenshots
+      description: Attach relevant logs or screenshots.

@@ -1,0 +1,24 @@
+name: Improvement
+description: Suggest an improvement to existing functionality
+title: "[Improvement] "
+labels: ["improvement"]
+
+body:
+  - type: textarea
+    id: current
+    attributes:
+      label: Current behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed improvement
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context

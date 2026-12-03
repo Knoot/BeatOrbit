@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a new feature
+title: "[Feature] "
+labels: ["enhancement"]
+
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Feature description
+      description: Describe the proposed feature.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: Why would this feature be useful?
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
