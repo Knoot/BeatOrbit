@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Xml.Linq;
@@ -46,7 +47,37 @@ public sealed class OrbitSettingsFlow : FlowCoordinator
         _parent?.DismissFlowCoordinator(this);
 }
 
-public sealed class OrbitSettingsView : BSMLResourceViewController
+public abstract class OrbitLocalizedView : BSMLResourceViewController
+{
+    private readonly Dictionary<TMP_Text, string> _labels = new();
+
+    protected override void DidActivate(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
+    {
+        OrbitLocalization.Initialize();
+        base.DidActivate(firstActivation, addedToHierarchy, screenSystemEnabling);
+        if (firstActivation) OrbitLocalization.Changed += Localize;
+        Localize();
+    }
+
+    private void Localize()
+    {
+        OrbitLocalization.UpdateLabels(this, _labels);
+        foreach (var setting in GetComponentsInChildren<ListSetting>(true))
+        {
+            foreach (var label in setting.GetComponentsInChildren<TMP_Text>(true))
+                OrbitLocalization.FitLabel(label);
+            setting.ReceiveValue();
+        }
+    }
+
+    protected override void OnDestroy()
+    {
+        OrbitLocalization.Changed -= Localize;
+        base.OnDestroy();
+    }
+}
+
+public sealed class OrbitSettingsView : OrbitLocalizedView
 {
     private static readonly FieldInfo? SliderHandleGraphic =
         typeof(TextSlider).GetField("_handleGraphic", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -93,6 +124,9 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     [UIComponent("resolution-mode")] private ListSetting? _resolutionMode = null;
     [UIComponent("manual-segments")] private SliderSetting? _manualSegments = null;
     [UIValue("MarkerShapes")] private readonly object[] MarkerShapes = { "Dots", "Crosses" };
+
+    [UIAction("format-localized-choice")]
+    private string FormatChoice(string value) => OrbitLocalization.Choice(value);
 
     [UIAction("#post-parse")]
     private void ConfigureSettingsLayout()
@@ -353,7 +387,7 @@ public sealed class OrbitSettingsView : BSMLResourceViewController
     }
 }
 
-public sealed class OrbitPreviewView : BSMLResourceViewController
+public sealed class OrbitPreviewView : OrbitLocalizedView
 {
     private const int Duration = 240;
     private const int PresetScale = 90;

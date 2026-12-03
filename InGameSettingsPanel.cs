@@ -42,6 +42,8 @@ internal sealed class InGameSettingsPanel : Graphic
     private readonly List<(string Name, Func<string> Value, Action<int> Change)> _settings = new();
     private readonly TMP_Text[] _rows = new TMP_Text[RowsPerPage];
     private TMP_Text? _pageLabel;
+    private TMP_Text? _audioHint;
+    private TMP_Text? _panelHint;
     private int _page;
     private int _selectedRow;
     private bool _desktopReplay;
@@ -119,16 +121,29 @@ internal sealed class InGameSettingsPanel : Graphic
             graphic._toggleLabel = graphic.Label("", 0, -13.25f, 30, 1.4f);
             graphic._intensityLabel = graphic.Label("", 0, -16.3f, 30, 1.25f);
             graphic._sliderThumb = graphic.Label("│", 0, -18.65f, 2f, 1.8f).rectTransform;
-            graphic.Label("PC: F7 toggle · F9 − · F10 +", 0, -21.1f, 30, 1.0f);
+            graphic._audioHint = graphic.Label("", 0, -21.1f, 30, 1.0f);
         }
         var offset = graphic.SettingsOffset;
         graphic._pageLabel = graphic.Label("", 0, -24.4f + offset, 30, 1.35f);
         for (var i = 0; i < RowsPerPage; i++)
             graphic._rows[i] = graphic.Label("", 0, FirstRowY - i * RowSpacing + offset, 30, 1.18f);
-        graphic.Label("PgUp / PgDn page · arrow keys adjust", 0, -40.1f + offset, 31, 1.0f);
+        graphic._panelHint = graphic.Label("", 0, -40.1f + offset, 31, 1.0f);
         graphic.AddSettings();
         graphic.RefreshControls();
         return graphic;
+    }
+
+    protected override void OnEnable()
+    {
+        base.OnEnable();
+        OrbitLocalization.Changed += RefreshControls;
+        if (_pageLabel != null) RefreshControls();
+    }
+
+    protected override void OnDisable()
+    {
+        OrbitLocalization.Changed -= RefreshControls;
+        base.OnDisable();
     }
 
     internal void UsePausePointer(VRPointer? pointer)
@@ -284,19 +299,22 @@ internal sealed class InGameSettingsPanel : Graphic
 
     private void RefreshControls()
     {
+        if (_pageLabel == null) return;
+        _panelHint!.text = OrbitLocalization.Text("PANEL_HINT");
         if (_hasAudioControls)
         {
             var intensity = Mathf.Clamp(Plugin.Settings.AudioIntensity, 0, 200);
-            _toggleLabel!.text = Plugin.Settings.AudioReactiveGraph ? "Audio reactive graph: On" : "Audio reactive graph: Off";
-            _intensityLabel!.SetText("Audio intensity: {0}%", intensity);
+            _audioHint!.text = OrbitLocalization.Text("AUDIO_HINT");
+            _toggleLabel!.text = $"{OrbitLocalization.Text("AUDIO_REACTIVE_GRAPH")}: {OrbitLocalization.Text(Plugin.Settings.AudioReactiveGraph ? "ON" : "OFF")}";
+            _intensityLabel!.text = $"{OrbitLocalization.Text("AUDIO_INTENSITY")}: {intensity}%";
             _sliderThumb!.anchoredPosition = new Vector2(Mathf.Lerp(-14f, 14f, intensity / 200f), -18.65f);
         }
-        _pageLabel!.text = $"‹     Settings {_page + 1}/{PageCount}     ›";
+        _pageLabel.text = $"‹     {OrbitLocalization.Format("SETTINGS_PAGE", _page + 1, PageCount)}     ›";
         for (var i = 0; i < RowsPerPage; i++)
         {
             var index = _page * RowsPerPage + i;
             _rows[i].text = index < _settings.Count
-                ? $"‹   {_settings[index].Name}: {_settings[index].Value()}   ›" : "";
+                ? $"‹   {OrbitLocalization.Text(_settings[index].Name)}: {OrbitLocalization.Choice(_settings[index].Value())}   ›" : "";
             _rows[i].color = i == _selectedRow ? new Color32(85, 218, 255, 255) : new Color32(190, 203, 222, 255);
         }
     }
@@ -328,12 +346,12 @@ internal sealed class InGameSettingsPanel : Graphic
     {
         var settings = Plugin.Settings;
         var source = GraphSources.Shared;
-        AddChoice("Style", () => settings.GraphStyle, value => settings.GraphStyle = value, OrbitDial.GraphStyles);
+        AddChoice("GRAPH_STYLE", () => settings.GraphStyle, value => settings.GraphStyle = value, OrbitDial.GraphStyles);
         if (source.HasGraph)
-            AddChoice("Source", () => source.Selected, value => { settings.GraphMetric = value; _reloadGraph?.Invoke(); },
+            AddChoice("GRAPH_SOURCE", () => source.Selected, value => { settings.GraphMetric = value; _reloadGraph?.Invoke(); },
                 Array.ConvertAll(source.Options, item => (string)item));
         if (source.HasSegmentCount)
-            _settings.Add(("Resolution", () => !source.SupportsResolution(source.Selected) ? "Unavailable"
+            _settings.Add(("GRAPH_RESOLUTION", () => !source.SupportsResolution(source.Selected) ? "Unavailable"
                     : source.UsesAuto(source.Selected) ? "Auto" : GraphResolution.ManualCount.ToString(),
                 step =>
                 {
@@ -344,34 +362,34 @@ internal sealed class InGameSettingsPanel : Graphic
                     if (mode != 0) settings.GraphSegments = mode * 30;
                     _reloadGraph?.Invoke();
                 }));
-        AddToggle("Gray passed", () => settings.ShadePassed, value => settings.ShadePassed = value);
-        AddToggle("Highlight peaks", () => settings.HighlightPeaks, value => settings.HighlightPeaks = value);
-        AddNumber("Ring radius", () => settings.Radius, value => settings.Radius = value, 6f, 9.5f, 0.1f);
-        AddNumber("Ring thickness", () => settings.RingThickness, value => settings.RingThickness = value, 0.2f, 1.2f, 0.05f);
-        AddNumber("Timer font size", () => settings.TimerFontSize, value => settings.TimerFontSize = value, 1.5f, 4.5f, 0.1f);
-        AddNumber("Graph height", () => settings.GraphHeight, value => settings.GraphHeight = value, 0.5f, 4f, 0.1f);
-        AddNumber("Graph opacity", () => settings.GraphOpacity, value => settings.GraphOpacity = value, 0f, 1f, 0.05f);
-        AddToggle("Grow inward", () => settings.Inward, value => settings.Inward = value);
+        AddToggle("GRAY_OUT_PASSED_GRAPH", () => settings.ShadePassed, value => settings.ShadePassed = value);
+        AddToggle("HIGHLIGHT_PEAKS", () => settings.HighlightPeaks, value => settings.HighlightPeaks = value);
+        AddNumber("RING_RADIUS", () => settings.Radius, value => settings.Radius = value, 6f, 9.5f, 0.1f);
+        AddNumber("RING_THICKNESS", () => settings.RingThickness, value => settings.RingThickness = value, 0.2f, 1.2f, 0.05f);
+        AddNumber("FONT_SIZE", () => settings.TimerFontSize, value => settings.TimerFontSize = value, 1.5f, 4.5f, 0.1f);
+        AddNumber("GRAPH_HEIGHT", () => settings.GraphHeight, value => settings.GraphHeight = value, 0.5f, 4f, 0.1f);
+        AddNumber("GRAPH_OPACITY", () => settings.GraphOpacity, value => settings.GraphOpacity = value, 0f, 1f, 0.05f);
+        AddToggle("GROW_INWARD", () => settings.Inward, value => settings.Inward = value);
         if (source.Insight.SupportsMapAnalysis)
         {
-            AddToggle("Death markers", () => settings.ShowDeaths, value =>
+            AddToggle("SHOW_DEATH_MARKERS", () => settings.ShowDeaths, value =>
             {
                 settings.ShowDeaths = value;
                 if (value) _reloadGraph?.Invoke();
             });
-            AddChoice("Marker shape", () => settings.DeathMarkerShape, value => settings.DeathMarkerShape = value, "Dots", "Crosses");
-            _settings.Add(("Marker size", () => $"{settings.DeathMarkerSize}%",
+            AddChoice("DEATH_MARKER_SHAPE", () => settings.DeathMarkerShape, value => settings.DeathMarkerShape = value, "Dots", "Crosses");
+            _settings.Add(("DEATH_MARKER_SIZE", () => $"{settings.DeathMarkerSize}%",
                 step => settings.DeathMarkerSize = Mathf.Clamp(settings.DeathMarkerSize + step * 10, 100, 350)));
         }
-        AddToggle("Position marker", () => settings.ShowPointer, value => settings.ShowPointer = value);
-        AddChoice("Timer mode", () => settings.TimerMode, value => settings.TimerMode = value, OrbitAppearance.TimerModes);
-        AddToggle("Use below-PB color", () => settings.GrayBelowPersonalBest, value => settings.GrayBelowPersonalBest = value);
-        AddChoice("Text color mode", () => settings.TextColorMode, value => settings.TextColorMode = value, OrbitAppearance.ColorModes);
-        AddChoice("Ring color mode", () => settings.RingColorMode, value => settings.RingColorMode = value, OrbitAppearance.ColorModes);
+        AddToggle("POSITION_MARKER", () => settings.ShowPointer, value => settings.ShowPointer = value);
+        AddChoice("TIMER_MODE", () => settings.TimerMode, value => settings.TimerMode = value, OrbitAppearance.TimerModes);
+        AddToggle("USE_BELOW_PB_COLOR", () => settings.GrayBelowPersonalBest, value => settings.GrayBelowPersonalBest = value);
+        AddChoice("TEXT_COLOR_MODE", () => settings.TextColorMode, value => settings.TextColorMode = value, OrbitAppearance.ColorModes);
+        AddChoice("RING_COLOR_MODE", () => settings.RingColorMode, value => settings.RingColorMode = value, OrbitAppearance.ColorModes);
         if (source.HasGraph)
-            AddChoice("Map palette", () => settings.MapPalette, value => settings.MapPalette = value, OrbitAppearance.MapPalettes);
+            AddChoice("MAP_GRAPH_PALETTE", () => settings.MapPalette, value => settings.MapPalette = value, OrbitAppearance.MapPalettes);
         if (AudioReactiveMaterial.IsAvailable)
-            AddChoice("Spectrum palette", () => settings.SpectrumPalette, value => settings.SpectrumPalette = value, OrbitAppearance.SpectrumPalettes);
+            AddChoice("SPECTRUM_PALETTE", () => settings.SpectrumPalette, value => settings.SpectrumPalette = value, OrbitAppearance.SpectrumPalettes);
 
         var targets = new System.Collections.Generic.List<OrbitColor>();
         for (var i = 0; i < OrbitAppearance.ColorCount; i++)
@@ -381,12 +399,12 @@ internal sealed class InGameSettingsPanel : Graphic
                 targets.Add(slot);
         }
         var target = 0;
-        _settings.Add(("Color", () => OrbitAppearance.Name(targets[target]),
+        _settings.Add(("COLOR_TO_EDIT", () => OrbitAppearance.Name(targets[target]),
             step => target = (target + step + targets.Count) % targets.Count));
-        AddColorChannel("Red", () => targets[target], 0);
-        AddColorChannel("Green", () => targets[target], 1);
-        AddColorChannel("Blue", () => targets[target], 2);
-        _settings.Add(("Reset colors", () => "Restore defaults", _ => OrbitAppearance.Reset()));
+        AddColorChannel("RED", () => targets[target], 0);
+        AddColorChannel("GREEN", () => targets[target], 1);
+        AddColorChannel("BLUE", () => targets[target], 2);
+        _settings.Add(("RESET_COLORS", () => "Restore defaults", _ => OrbitAppearance.Reset()));
     }
 
     private void AddColorChannel(string name, Func<OrbitColor> selected, int channel)
@@ -423,6 +441,7 @@ internal sealed class InGameSettingsPanel : Graphic
         label.font = BeatSaberMarkupLanguage.BeatSaberUI.MainTextFont;
         label.text = value;
         label.fontSize = size;
+        OrbitLocalization.FitLabel(label);
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         label.color = new Color32(190, 203, 222, 255);

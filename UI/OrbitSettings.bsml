@@ -2,62 +2,62 @@
     <tab-selector tab-tag="orbit-settings" anchor-min="0.5 1" anchor-max="0.5 1"
         anchored-position="0 -5" size-delta="84 6" child-expand-width="true" child-control-width="true" />
 
-    <tab id="graph-tab" tags="orbit-settings" tab-name="Graph">
+    <tab id="graph-tab" tags="orbit-settings" tab-name="BEATORBIT_GRAPH">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
-            <list-setting text="Graph style" value="GraphStyle" options="Styles" apply-on-change="true" />
-            <list-setting id="map-graph-source" text="Graph source" value="GraphMetric" options="Metrics" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_GRAPH_STYLE" value="GraphStyle" options="Styles" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" id="map-graph-source" text="BEATORBIT_GRAPH_SOURCE" value="GraphMetric" options="Metrics" apply-on-change="true" />
             <vertical id="graph-segments" child-expand-height="false" child-control-height="true">
-                <list-setting id="resolution-mode" text="Graph resolution" value="ResolutionMode" options="ResolutionModes" apply-on-change="true" />
-                <slider-setting id="manual-segments" text="Graph segments" value="GraphSegments" min="30" max="360" increment="30"
+                <list-setting formatter="format-localized-choice" id="resolution-mode" text="BEATORBIT_GRAPH_RESOLUTION" value="ResolutionMode" options="ResolutionModes" apply-on-change="true" />
+                <slider-setting id="manual-segments" text="BEATORBIT_GRAPH_SEGMENTS" value="GraphSegments" min="30" max="360" increment="30"
                     integer-only="true" apply-on-change="true" />
             </vertical>
-            <toggle-setting id="map-graph-shade" text="Gray out passed graph" value="ShadePassed" apply-on-change="true" />
-            <toggle-setting id="map-graph-peaks" text="Highlight peaks" value="HighlightPeaks" apply-on-change="true" />
+            <toggle-setting id="map-graph-shade" text="BEATORBIT_GRAY_OUT_PASSED_GRAPH" value="ShadePassed" apply-on-change="true" />
+            <toggle-setting id="map-graph-peaks" text="BEATORBIT_HIGHLIGHT_PEAKS" value="HighlightPeaks" apply-on-change="true" />
         </vertical>
     </tab>
 
-    <tab tags="orbit-settings" tab-name="Appearance">
+    <tab tags="orbit-settings" tab-name="BEATORBIT_APPEARANCE">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
-            <slider-setting text="Ring radius" value="Radius" min="6" max="9.5" increment="0.1" apply-on-change="true" />
-            <slider-setting text="Font size" value="TimerFontSize" min="1.5" max="4.5" increment="0.1" apply-on-change="true" />
-            <slider-setting text="Ring thickness" value="RingThickness" min="0.2" max="1.2" increment="0.05" apply-on-change="true" />
+            <slider-setting text="BEATORBIT_RING_RADIUS" value="Radius" min="6" max="9.5" increment="0.1" apply-on-change="true" />
+            <slider-setting text="BEATORBIT_FONT_SIZE" value="TimerFontSize" min="1.5" max="4.5" increment="0.1" apply-on-change="true" />
+            <slider-setting text="BEATORBIT_RING_THICKNESS" value="RingThickness" min="0.2" max="1.2" increment="0.05" apply-on-change="true" />
             <vertical id="graph-appearance" spacing="0.5" child-expand-height="false" child-control-height="true">
-                <slider-setting text="Graph height" value="GraphHeight" min="0.5" max="4" increment="0.1" apply-on-change="true" />
-                <slider-setting text="Graph opacity" value="GraphOpacity" min="0" max="1" increment="0.05" apply-on-change="true" />
-                <toggle-setting text="Grow inward" value="Inward" apply-on-change="true" />
-                <toggle-setting id="audio-reactivity" text="Audio reactive graph" value="AudioReactiveGraph" apply-on-change="true" />
-                <slider-setting id="audio-intensity" text="Audio intensity" value="AudioIntensity" min="0" max="200" increment="5"
+                <slider-setting text="BEATORBIT_GRAPH_HEIGHT" value="GraphHeight" min="0.5" max="4" increment="0.1" apply-on-change="true" />
+                <slider-setting text="BEATORBIT_GRAPH_OPACITY" value="GraphOpacity" min="0" max="1" increment="0.05" apply-on-change="true" />
+                <toggle-setting text="BEATORBIT_GROW_INWARD" value="Inward" apply-on-change="true" />
+                <toggle-setting id="audio-reactivity" text="BEATORBIT_AUDIO_REACTIVE_GRAPH" value="AudioReactiveGraph" apply-on-change="true" />
+                <slider-setting id="audio-intensity" text="BEATORBIT_AUDIO_INTENSITY" value="AudioIntensity" min="0" max="200" increment="5"
                     integer-only="true" formatter="format-audio-intensity" apply-on-change="true" />
             </vertical>
             <!-- <toggle-setting id="audio-debug" text="AudioLink debug panel" value="AudioLinkDebug" apply-on-change="true" /> -->
-            <toggle-setting id="in-game-settings" text="In-game settings" value="InGameSettingsEnabled" apply-on-change="true" />
+            <toggle-setting id="in-game-settings" text="BEATORBIT_IN_GAME_SETTINGS" value="InGameSettingsEnabled" apply-on-change="true" />
         </vertical>
     </tab>
 
-    <tab tags="orbit-settings" tab-name="Indicators">
+    <tab tags="orbit-settings" tab-name="BEATORBIT_INDICATORS">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
             <vertical id="death-markers" spacing="0.5" child-expand-height="false" child-control-height="true">
-                <toggle-setting text="Show death markers" value="ShowDeaths" apply-on-change="true" />
-                <list-setting text="Death marker shape" value="DeathMarkerShape" options="MarkerShapes" apply-on-change="true" />
-                <slider-setting text="Death marker size" value="DeathMarkerSize" min="100" max="350" increment="10"
+                <toggle-setting text="BEATORBIT_SHOW_DEATH_MARKERS" value="ShowDeaths" apply-on-change="true" />
+                <list-setting formatter="format-localized-choice" text="BEATORBIT_DEATH_MARKER_SHAPE" value="DeathMarkerShape" options="MarkerShapes" apply-on-change="true" />
+                <slider-setting text="BEATORBIT_DEATH_MARKER_SIZE" value="DeathMarkerSize" min="100" max="350" increment="10"
                     integer-only="true" formatter="format-marker-size" apply-on-change="true" />
             </vertical>
-            <toggle-setting text="Position marker" value="ShowPointer" apply-on-change="true" />
-            <list-setting text="Timer mode" value="TimerMode" options="Timers" apply-on-change="true" />
-            <toggle-setting text="Use below-PB color" value="GrayBelowPersonalBest" apply-on-change="true" />
+            <toggle-setting text="BEATORBIT_POSITION_MARKER" value="ShowPointer" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_TIMER_MODE" value="TimerMode" options="Timers" apply-on-change="true" />
+            <toggle-setting text="BEATORBIT_USE_BELOW_PB_COLOR" value="GrayBelowPersonalBest" apply-on-change="true" />
         </vertical>
     </tab>
 
-    <tab tags="orbit-settings" tab-name="Colors">
+    <tab tags="orbit-settings" tab-name="BEATORBIT_COLORS">
         <vertical spacing="0.5" pref-width="88" child-align="UpperCenter" child-expand-height="false" child-control-height="true" anchored-position="0 -14">
-            <list-setting text="Text color mode" value="TextColorMode" options="ColorModes" apply-on-change="true" />
-            <list-setting text="Ring color mode" value="RingColorMode" options="ColorModes" apply-on-change="true" />
-            <list-setting text="Preview grade" value="PreviewGrade" options="PreviewGrades" apply-on-change="true" />
-            <list-setting id="map-palette" text="Map graph palette" value="MapPalette" options="MapPalettes" bind-value="true" apply-on-change="true" />
-            <list-setting id="spectrum-palette" text="Spectrum palette" value="SpectrumPalette" options="SpectrumPalettes" bind-value="true" apply-on-change="true" />
-            <list-setting text="Color to edit" value="ColorTarget" options="ColorTargets" apply-on-change="true" />
-            <color-setting text="Selected color" value="EditingColor" bind-value="true" on-change="preview-color" apply-on-change="true" />
-            <button text="Reset colors" on-click="reset-colors" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_TEXT_COLOR_MODE" value="TextColorMode" options="ColorModes" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_RING_COLOR_MODE" value="RingColorMode" options="ColorModes" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_PREVIEW_GRADE" value="PreviewGrade" options="PreviewGrades" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" id="map-palette" text="BEATORBIT_MAP_GRAPH_PALETTE" value="MapPalette" options="MapPalettes" bind-value="true" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" id="spectrum-palette" text="BEATORBIT_SPECTRUM_PALETTE" value="SpectrumPalette" options="SpectrumPalettes" bind-value="true" apply-on-change="true" />
+            <list-setting formatter="format-localized-choice" text="BEATORBIT_COLOR_TO_EDIT" value="ColorTarget" options="ColorTargets" apply-on-change="true" />
+            <color-setting text="BEATORBIT_SELECTED_COLOR" value="EditingColor" bind-value="true" on-change="preview-color" apply-on-change="true" />
+            <button text="BEATORBIT_RESET_COLORS" on-click="reset-colors" />
         </vertical>
     </tab>
 </bg>
