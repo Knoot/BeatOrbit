@@ -61,8 +61,6 @@ BEATORBIT_NO_SCORE,No score,Без оценки
 BEATORBIT_NONE,None,Нет
 BEATORBIT_DENSITY,Density,Плотность
 BEATORBIT_AVERAGE_SPS,Average SPS,Средний SPS
-BEATORBIT_PASS,Pass,Прохождение
-BEATORBIT_TECH,Tech,Техника
 BEATORBIT_MANUAL,Manual,Вручную
 BEATORBIT_AUTO,Auto,Авто
 BEATORBIT_DOTS,Dots,Точки
