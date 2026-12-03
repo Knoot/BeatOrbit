@@ -1,0 +1,100 @@
+Key,English,Russian
+BEATORBIT_GRAPH,Graph,График
+BEATORBIT_APPEARANCE,Appearance,Внешний вид
+BEATORBIT_INDICATORS,Indicators,Индикаторы
+BEATORBIT_COLORS,Colors,Цвета
+BEATORBIT_GRAPH_STYLE,Graph style,Стиль графика
+BEATORBIT_GRAPH_SOURCE,Graph source,Источник графика
+BEATORBIT_GRAPH_RESOLUTION,Graph resolution,Детализация
+BEATORBIT_GRAPH_SEGMENTS,Graph segments,Сегменты графика
+BEATORBIT_GRAY_OUT_PASSED_GRAPH,Gray out passed graph,Затемнять пройденное
+BEATORBIT_HIGHLIGHT_PEAKS,Highlight peaks,Выделять пики
+BEATORBIT_RING_RADIUS,Ring radius,Радиус кольца
+BEATORBIT_FONT_SIZE,Font size,Размер шрифта
+BEATORBIT_RING_THICKNESS,Ring thickness,Толщина кольца
+BEATORBIT_GRAPH_HEIGHT,Graph height,Высота графика
+BEATORBIT_GRAPH_OPACITY,Graph opacity,Прозрачность графика
+BEATORBIT_GROW_INWARD,Grow inward,Расти внутрь
+BEATORBIT_AUDIO_REACTIVE_GRAPH,Audio reactive graph,Аудиореактивный график
+BEATORBIT_AUDIO_INTENSITY,Audio intensity,Интенсивность реакции
+BEATORBIT_IN_GAME_SETTINGS,In-game settings,Настройки в игре
+BEATORBIT_SHOW_DEATH_MARKERS,Show death markers,Показывать метки смертей
+BEATORBIT_DEATH_MARKER_SHAPE,Death marker shape,Форма меток смерти
+BEATORBIT_DEATH_MARKER_SIZE,Death marker size,Размер меток смерти
+BEATORBIT_POSITION_MARKER,Position marker,Указатель позиции
+BEATORBIT_TIMER_MODE,Timer mode,Режим таймера
+BEATORBIT_USE_BELOW_PB_COLOR,Use below-PB color,Цвет при отставании от PB
+BEATORBIT_TEXT_COLOR_MODE,Text color mode,Режим цвета текста
+BEATORBIT_RING_COLOR_MODE,Ring color mode,Режим цвета кольца
+BEATORBIT_PREVIEW_GRADE,Preview grade,Оценка в превью
+BEATORBIT_MAP_GRAPH_PALETTE,Map graph palette,Палитра графика
+BEATORBIT_SPECTRUM_PALETTE,Spectrum palette,Палитра спектра
+BEATORBIT_COLOR_TO_EDIT,Color to edit,Цвет для настройки
+BEATORBIT_SELECTED_COLOR,Selected color,Выбранный цвет
+BEATORBIT_RESET_COLORS,Reset colors,Сбросить цвета
+BEATORBIT_TIME,Time,Время
+BEATORBIT_STEADY,Steady,Ровный
+BEATORBIT_BURSTS,Bursts,Всплески
+BEATORBIT_BUILD_UP,Build-up,Рост
+BEATORBIT_BARS,Bars,Столбцы
+BEATORBIT_RING_BARS,Ring Bars,Секторы
+BEATORBIT_LINE,Line,Линия
+BEATORBIT_AREA,Area,Область
+BEATORBIT_FILLED,Filled,Заливка
+BEATORBIT_ELAPSED,Elapsed,Прошедшее время
+BEATORBIT_REMAINING,Remaining,Оставшееся время
+BEATORBIT_REMAINING_WITHOUT_PERCENT,Remaining without percent,Остаток без процентов
+BEATORBIT_PERCENT,Percent,Проценты
+BEATORBIT_ELAPSED_ONLY,Elapsed only,Только прошедшее
+BEATORBIT_REMAINING_ONLY,Remaining only,Только оставшееся
+BEATORBIT_STATIC,Static,Постоянный
+BEATORBIT_ACCURACY,Accuracy,Точность
+BEATORBIT_PERSONAL_BEST,Personal Best,Личный рекорд
+BEATORBIT_ACCURACY_PB,Accuracy + PB,Точность + PB
+BEATORBIT_STANDARD,Standard,Стандартная
+BEATORBIT_OCEAN,Ocean,Океан
+BEATORBIT_SUNSET,Sunset,Закат
+BEATORBIT_MONO,Mono,Монохромная
+BEATORBIT_CUSTOM,Custom,Своя
+BEATORBIT_HIGH_CONTRAST,High contrast,Контрастная
+BEATORBIT_NO_SCORE,No score,Без оценки
+BEATORBIT_NONE,None,Нет
+BEATORBIT_DENSITY,Density,Плотность
+BEATORBIT_AVERAGE_SPS,Average SPS,Средний SPS
+BEATORBIT_PASS,Pass,Прохождение
+BEATORBIT_TECH,Tech,Техника
+BEATORBIT_MANUAL,Manual,Вручную
+BEATORBIT_AUTO,Auto,Авто
+BEATORBIT_DOTS,Dots,Точки
+BEATORBIT_CROSSES,Crosses,Кресты
+BEATORBIT_MAIN_TIME,Main time,Основное время
+BEATORBIT_TOTAL_DURATION,Total duration,Общая длительность
+BEATORBIT_PROGRESS_PERCENT,Progress percent,Процент прохождения
+BEATORBIT_PASSED_RING,Passed ring,Пройденная дуга
+BEATORBIT_REMAINING_RING,Remaining ring,Оставшаяся дуга
+BEATORBIT_BELOW_PERSONAL_BEST,Below personal best,Ниже личного рекорда
+BEATORBIT_PASSED_GRAPH,Passed graph,Пройденный график
+BEATORBIT_OWN_DEATH_MARKERS,Own death markers,Свои метки смертей
+BEATORBIT_IMPORTED_DEATH_MARKERS,Imported death markers,Импортированные метки
+BEATORBIT_CUSTOM_SPECTRUM_START,Custom spectrum start,Начало градиента
+BEATORBIT_CUSTOM_SPECTRUM_END,Custom spectrum end,Конец градиента
+BEATORBIT_ON,On,Вкл.
+BEATORBIT_OFF,Off,Выкл.
+BEATORBIT_UNAVAILABLE,Unavailable,Недоступно
+BEATORBIT_RED,Red,Красный
+BEATORBIT_GREEN,Green,Зелёный
+BEATORBIT_BLUE,Blue,Синий
+BEATORBIT_RESTORE_DEFAULTS,Restore defaults,По умолчанию
+BEATORBIT_AUDIO_HINT,PC: F7 toggle · F9 − · F10 +,ПК: F7 вкл./выкл. · F9 − · F10 +
+BEATORBIT_PANEL_HINT,PgUp / PgDn page · arrow keys adjust,PgUp / PgDn — страницы · стрелки — настройки
+BEATORBIT_SETTINGS_PAGE,Settings {0}/{1},Настройки {0}/{1}
+BEATORBIT_PAUSE_SETTINGS,BeatOrbit Settings: {0},Настройки BeatOrbit: {0}
+BEATORBIT_SS_PLUS,SS+,SS+
+BEATORBIT_SS,SS,SS
+BEATORBIT_S_PLUS,S+,S+
+BEATORBIT_S,S,S
+BEATORBIT_A,A,A
+BEATORBIT_B,B,B
+BEATORBIT_C,C,C
+BEATORBIT_D,D,D
+BEATORBIT_E,E,E

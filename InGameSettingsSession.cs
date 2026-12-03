@@ -32,6 +32,8 @@ internal sealed class InGameSettingsSession : IDisposable
     {
         _pause = pause != null ? pause : Object.FindAnyObjectByType<PauseController>(FindObjectsInactive.Include);
         _createPanel = createPanel;
+        OrbitLocalization.Initialize();
+        OrbitLocalization.Changed += UpdateButtonLabel;
         if (_pause != null)
         {
             _pause.didPauseEvent += OnPause;
@@ -78,6 +80,7 @@ internal sealed class InGameSettingsSession : IDisposable
             Object.Destroy(localizer);
         }
         _buttonLabel = button.GetComponentInChildren<TMP_Text>(true);
+        if (_buttonLabel != null) OrbitLocalization.FitLabel(_buttonLabel);
         UpdateButtonLabel();
         button.gameObject.SetActive(true);
     }
@@ -103,7 +106,8 @@ internal sealed class InGameSettingsSession : IDisposable
     private void UpdateButtonLabel()
     {
         if (_buttonLabel != null)
-            _buttonLabel.text = Plugin.Settings.InGameSettingsVisible ? "BeatOrbit Settings: On" : "BeatOrbit Settings: Off";
+            _buttonLabel.text = OrbitLocalization.Format("PAUSE_SETTINGS",
+                OrbitLocalization.Text(Plugin.Settings.InGameSettingsVisible ? "ON" : "OFF"));
     }
 
     private void OnPause()
@@ -123,6 +127,7 @@ internal sealed class InGameSettingsSession : IDisposable
 
     public void Dispose()
     {
+        OrbitLocalization.Changed -= UpdateButtonLabel;
         if (_pause != null)
         {
             _pause.didPauseEvent -= OnPause;

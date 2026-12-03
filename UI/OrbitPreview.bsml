@@ -1,11 +1,11 @@
 <vertical spacing="1" pref-width="66" child-align="MiddleCenter"
     child-expand-height="false" child-control-height="true">
     <horizontal id="dial-host" pref-height="38" pref-width="58" />
-    <slider-setting text="Time" value="preview-time" min="0" max="240"
+    <slider-setting text="BEATORBIT_TIME" value="preview-time" min="0" max="240"
         increment="1" integer-only="true" formatter="format-time" apply-on-change="true" />
     <horizontal id="density-presets" spacing="1" child-align="MiddleCenter">
-        <button text="Steady" on-click="steady" />
-        <button text="Bursts" on-click="bursts" />
-        <button text="Build-up" on-click="build-up" />
+        <button text="BEATORBIT_STEADY" on-click="steady" />
+        <button text="BEATORBIT_BURSTS" on-click="bursts" />
+        <button text="BEATORBIT_BUILD_UP" on-click="build-up" />
     </horizontal>
 </vertical>
